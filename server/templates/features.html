@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}All {{ total }} Features: ServerShield{% endblock %}
+{% block meta %}
+  <meta name="description" content="Explore all {{ total }} ServerShield Linux security capabilities: inside OS hardening, outside-in port and TLS probes, Monte Carlo attack simulation, compliance, CI/CD gates, and remediation playbooks.">
+  <meta property="og:title" content="All {{ total }} ServerShield Linux Security Features">
+  <meta property="og:description" content="Complete catalog of inside OS checks, external surface probes, MITRE ATT&amp;CK Monte Carlo simulation, CIS/SOC 2/PCI-DSS mapping, and automated alerts.">
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>All {{ total }} ServerShield Features</h1>
+    <p class="sub">Every feature has its own dedicated page with live fleet status, related checks, and a direct launcher.</p>
+  </div>
+  <div class="inline-actions">
+    <a class="btn btn-quiet btn-small" href="{{ url_for('search_hub') }}">{{ m.icon("search") }}Search everything</a>
+  </div>
+</div>
+
+{% for cat, items in groups %}
+<section class="card mb-14" aria-labelledby="cat-{{ loop.index }}">
+  <div class="card-head">
+    <h2 id="cat-{{ loop.index }}">{{ cat }} ({{ items|length }})</h2>
+  </div>
+  <div class="feature-grid">
+    {% for feat in items %}
+    <a class="feature-item" href="{{ feat.url }}">
+      <span class="badge b-blue">{{ feat.category }}</span>
+      <h3>{{ feat.title }}</h3>
+      <p class="small muted">{{ feat.desc }}</p>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

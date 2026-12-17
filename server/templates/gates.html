@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Deploy Gates & API Keys: ServerShield{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>CI/CD Deploy Gates &amp; Scoped API Keys</h1>
+    <p class="sub">Block unsafe deploys in GitHub Actions or GitLab CI using scoped <code>X-API-Key</code> tokens and shared report gates.</p>
+  </div>
+</div>
+
+{% if notice == "revoked" %}<p class="form-note" role="status">API key revoked.</p>{% endif %}
+
+{% if new_key %}
+<div class="settings-card created-pass" role="status">
+  <h2>API key created: {{ new_key.name }} ({{ new_key.scope }})</h2>
+  <p class="sub">Copy this token now—for your security it is only stored as a SHA-256 hash and cannot be displayed again.</p>
+  <div class="cmd">
+    <pre id="new-api-key">{{ new_key.key }}</pre>
+    <button type="button" class="copy" data-copy="new-api-key">Copy</button>
+  </div>
+</div>
+{% endif %}
+
+<div class="hub-split">
+  <section class="card" aria-labelledby="keys-h">
+    <h2 id="keys-h">Scoped API Keys</h2>
+    <form method="post" class="inline-form mb-14">
+      <input type="hidden" name="action" value="create_key">
+      <input name="name" placeholder="GitHub Actions Prod" maxlength="60" required>
+      <select name="scope">
+        <option value="gate">CI Gate only</option>
+        <option value="read">Read-only API</option>
+      </select>
+      <button class="btn btn-small" type="submit">{{ m.icon("key") }}Create key</button>
+    </form>
+
+    {% if keys %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>Prefix</th><th>Scope</th><th>Last used</th><th></th></tr></thead>
+        <tbody>
+          {% for k in keys %}
+          <tr>
+            <td><b>{{ k.name }}</b></td>
+            <td class="mono small">{{ k.key_prefix }}…</td>
+            <td><span class="badge b-blue">{{ k.scope }}</span></td>
+            <td class="small muted">{{ k.last_used_at|ago if k.last_used_at else "Never" }}</td>
+            <td>
+              <form method="post" class="inline-form">
+                <input type="hidden" name="action" value="revoke_key">
+                <input type="hidden" name="key_id" value="{{ k.id }}">
+                <button class="btn btn-danger btn-small" type="submit">Revoke</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="muted">No API keys created yet.</p>{% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="gate-srv-h">
+    <h2 id="gate-srv-h">Server gate endpoints</h2>
+    {% if servers %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Server</th><th>Grade</th><th>Gate status</th></tr></thead>
+        <tbody>
+          {% for s in servers %}
+          <tr>
+            <td><a class="row-link" href="{{ url_for('server_report', server_id=s.id) }}">{{ s.name }}</a></td>
+            <td>{{ s.grade or "—" }} {% if s.score is not none %}({{ s.score }}){% endif %}</td>
+            <td>{% if s.share_slug %}<span class="badge b-green">Gate active</span> <code class="small">/api/gate/{{ s.share_slug }}</code>
+                {% else %}<span class="badge b-grey">Enable sharing on server report</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="muted">No servers yet.</p>{% endif %}
+  </section>
+</div>
+
+<div class="hub-split">
+  <section class="card">
+    <h2>GitHub Actions workflow</h2>
+    <div class="cmd"><pre id="gh-yaml">{{ snippets.github_actions }}</pre><button type="button" class="copy" data-copy="gh-yaml">Copy</button></div>
+  </section>
+  <section class="card">
+    <h2>GitLab CI job</h2>
+    <div class="cmd"><pre id="gl-yaml">{{ snippets.gitlab_ci }}</pre><button type="button" class="copy" data-copy="gl-yaml">Copy</button></div>
+  </section>
+</div>
+{% endblock %}

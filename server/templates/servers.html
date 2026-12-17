@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Servers: ServerShield{% endblock %}
+{% block content %}
+{% set graded = items|selectattr("row.grade")|list %}
+{% set dangers = graded|sum(attribute="counts.critical") %}
+{% set warnings = graded|sum(attribute="counts.warning") %}
+{% set attacks = graded|map(attribute="attacks")|select("number")|sum %}
+{% if welcome == "demo" %}<p class="form-note welcome" role="status">Welcome to the live demo. Open a server to see its grade, what's wrong and how to fix it, or run an attack in the Simulation Lab.</p>
+{% elif welcome %}<p class="form-note welcome" role="status">Welcome, {{ user.name }}. Add your first server to get a grade.</p>{% endif %}
+{% if deleted == "1" %}<p class="form-note" role="status">Server removed from ServerShield.</p>{% endif %}
+{% if deleted == "confirm" %}<p class="form-error" role="alert">Type <b>confirm</b> to remove a server.</p>{% endif %}
+
+<div class="kpis">
+  <div class="card kpi k-blue"><div class="kpi-top"><span class="lbl">Servers</span><span class="ki">{{ m.icon("servers") }}</span></div>
+    <div class="kpi-val" data-count="{{ items|length }}">{{ items|length }}</div><div class="kpi-sub">{{ graded|length }} reporting</div></div>
+  <div class="card kpi k-red"><div class="kpi-top"><span class="lbl">Dangers</span><span class="ki">{{ m.icon("alert") }}</span></div>
+    <div class="kpi-val" data-count="{{ dangers }}">{{ dangers }}</div><div class="kpi-sub">Fix these first</div></div>
+  <div class="card kpi k-amber"><div class="kpi-top"><span class="lbl">Warnings</span><span class="ki">{{ m.icon("shield") }}</span></div>
+    <div class="kpi-val" data-count="{{ warnings }}">{{ warnings }}</div><div class="kpi-sub">Worth fixing this week</div></div>
+  <div class="card kpi k-orange"><div class="kpi-top"><span class="lbl">Login attacks</span><span class="ki">{{ m.icon("zap") }}</span></div>
+    <div class="kpi-val" data-count="{{ attacks }}">{{ attacks|num }}</div><div class="kpi-sub">Last 24 hours</div></div>
+</div>
+
+<div class="servers-grid">
+  <section class="card" aria-labelledby="list-h">
+    <div class="card-head"><h2 id="list-h">All servers</h2><span class="spacer"></span>
+      {% if baseline_server %}<a class="btn btn-quiet btn-small" href="{{ url_for('diff_view', mode='servers', baseline='1') }}">Baseline: {{ baseline_server.name }}</a>{% endif %}
+      {% if items %}<a class="btn btn-quiet btn-small" href="{{ url_for('lab') }}">{{ m.icon("lab") }}Simulate attacks</a>{% endif %}</div>
+    {% if all_tags %}
+    <div class="tag-bar" aria-label="Filter by tag">
+      <a class="tag-pill {{ 'is-active' if not tag_filter else '' }}" href="{{ url_for('servers') }}">All</a>
+      {% for t in all_tags %}
+      <a class="tag-pill {{ 'is-active' if tag_filter == t else '' }}" href="{{ url_for('servers', tag=t) }}">#{{ t }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if items %}
+    <div class="table-wrap">
+      <table class="server-table">
+        <thead><tr><th>Grade</th><th>Server</th><th>Problems</th><th class="hide-sm">Trend</th><th>Last report</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          {% for it in items %}
+          <tr data-href="{{ url_for('server_report', server_id=it.row.id) }}" class="{{ 'is-bad' if it.counts.critical else '' }}">
+            <td>{% if it.row.grade %}{{ m.grade_card(it.row.grade, it.row.score, None, "s") }}{% else %}<div class="grade-card size-s grade-none" role="img" aria-label="No report yet"><span class="grade-letter" aria-hidden="true">?</span></div>{% endif %}</td>
+            <td><a class="row-link" href="{{ url_for('server_report', server_id=it.row.id) }}">{{ it.row.name }}</a>
+              <span class="small muted">{% if it.row.grade %}<span class="hide-sm">{{ it.os or "Linux" }} · </span>{{ it.row.score }}/100{% else %}Waiting for the first report{% endif %}</span>
+              {% if it.agent_update %}<a class="badge b-amber" href="{{ url_for('server_report', server_id=it.row.id) }}#agent-update-h" title="Agent {{ it.agent_update.current }} → {{ it.agent_update.latest }}">Agent update</a>{% endif %}
+              {% if it.is_baseline %}<span class="badge b-blue">Golden Baseline</span>{% elif it.drift and it.drift.drifted %}<a class="badge b-amber" href="{{ url_for('diff_view', mode='servers', baseline='1', right_server=it.row.id) }}">Drift: {{ it.drift.summary }}</a>{% endif %}
+              {% if it.tags %}<div class="tag-inline">{% for t in it.tags %}<span class="tag-chip">#{{ t }}</span>{% endfor %}</div>{% endif %}</td>
+            <td>{% if it.row.grade %}
+                {% if it.counts.critical %}<span class="badge b-red">{{ it.counts.critical }} danger{{ "s" if it.counts.critical != 1 }}</span>{% endif %}
+                {% if it.counts.warning %}<span class="badge b-amber">{{ it.counts.warning }} warning{{ "s" if it.counts.warning != 1 }}</span>{% endif %}
+                {% if not it.counts.critical and not it.counts.warning %}<span class="badge b-green">All clear</span>{% endif %}
+              {% else %}<span class="badge b-grey">Pending</span>{% endif %}</td>
+            <td class="hide-sm">{% if it.trend %}<svg class="chart spark" viewBox="0 0 {{ it.trend.width }} {{ it.trend.height }}" role="img" aria-label="Score went from {{ it.trend.first }} to {{ it.trend.latest }}"><path class="line" d="{{ it.trend.path }}"/><circle class="dot" cx="{{ it.trend.last.x }}" cy="{{ it.trend.last.y }}" r="3"/></svg>{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td>{% if it.stale %}<span class="overdue">{{ m.icon("clock") }}{{ it.row.last_seen_at|ago|replace(" ago", "") }} silent</span>{% elif it.row.last_seen_at %}<span class="small muted">{{ it.row.last_seen_at|ago }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td class="row-actions">
+              {% if not demo_user %}
+              <details class="row-menu">
+                <summary class="btn btn-quiet btn-small">Remove</summary>
+                <div class="row-menu-body">
+                  <form method="post" action="{{ url_for('delete_server', server_id=it.row.id) }}" class="del-form">
+                    <input type="hidden" name="from_list" value="1">
+                    <label for="rm-{{ it.row.id }}">Type <b>confirm</b> to remove <b>{{ it.row.name }}</b></label>
+                    <input id="rm-{{ it.row.id }}" name="confirm" placeholder="confirm" autocomplete="off" spellcheck="false" required>
+                    <button class="btn btn-danger btn-small" type="submit">Remove server</button>
+                  </form>
+                </div>
+              </details>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">{{ m.icon("servers") }}<b>No servers yet</b><p>Add one to get its first grade in five minutes.</p></div>
+    {% endif %}
+  </section>
+
+  <aside class="side-cards">
+    {% if demo_user %}
+    <div class="card add-card" id="add">
+      <h2>Check your own server</h2>
+      <p class="muted">This demo is read-only. Create a free account to add a real server and get its grade in five minutes.</p>
+      <a class="btn btn-block" href="{{ url_for('signup') }}">{{ m.icon("plus") }}Create an account</a>
+    </div>
+    {% else %}
+    <form class="card add-card" id="add" method="post" action="{{ url_for('add_server') }}">
+      <h2>Add a server</h2>
+      <label for="name">Name</label>
+      <input id="name" name="name" placeholder="e.g. demo-vps" maxlength="60" required>
+      <label for="tags">Tags (optional)</label>
+      <input id="tags" name="tags" placeholder="e.g. prod, web" maxlength="100">
+      <button class="btn btn-block" type="submit">{{ m.icon("plus") }}Add server</button>
+    </form>
+    {% endif %}
+    <div class="card">
+      <h2>How it works</h2>
+      <ol class="steps-mini">
+        <li><b>Connect</b><span>Paste five commands</span></li>
+        <li><b>Read</b><span>Grade + fixes</span></li>
+        <li><b>Fix</b><span>Watch it rise</span></li>
+      </ol>
+    </div>
+  </aside>
+</div>
+{% endblock %}

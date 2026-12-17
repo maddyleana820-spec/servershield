@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Compliance: ServerShield{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Compliance Benchmarks &amp; Auditor Evidence</h1>
+    <p class="sub">Control readiness across CIS Linux L1, SOC 2 CC6/CC7, and PCI-DSS v4 with 1-click evidence exports.</p>
+  </div>
+  <div class="inline-actions">
+    <a class="btn btn-quiet" href="{{ url_for('compliance_json') }}">Export JSON bundle</a>
+    <a class="btn" href="{{ url_for('compliance_report') }}" target="_blank" rel="noopener">{{ m.icon("badge") }}Open Auditor Report</a>
+  </div>
+</div>
+
+<div class="hub-grid">
+  {% for fw in matrix.frameworks %}
+  <div class="card">
+    <div class="kpi-top">
+      <span class="lbl">{{ fw.name }}</span>
+      <span class="badge {{ 'b-green' if fw.pct >= 80 else ('b-amber' if fw.pct >= 50 else 'b-red') }}">{{ fw.pass }}/{{ fw.total }} controls</span>
+    </div>
+    <div class="kpi-val">{{ fw.pct }}%</div>
+    <progress class="glass-progress" value="{{ fw.pct }}" max="100"></progress>
+    <div class="kpi-sub">Fleet control compliance</div>
+  </div>
+  {% endfor %}
+</div>
+
+<section class="card mb-14" aria-labelledby="ctrl-h">
+  <h2 id="ctrl-h">Control breakdown</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Control</th><th>Framework</th><th>Requirement</th><th>Status</th><th>Failing hosts</th></tr></thead>
+      <tbody>
+        {% for c in matrix.controls %}
+        <tr>
+          <td class="mono"><b>{{ c.id }}</b></td>
+          <td><span class="chip">{{ c.framework }}</span></td>
+          <td>{{ c.title }}</td>
+          <td>{% if c.status == "pass" %}<span class="badge b-green">Passing</span>{% else %}<span class="badge b-red">Failing</span>{% endif %}</td>
+          <td>{% if c.failing_servers %}{% for srv in c.failing_servers %}<a class="chip chip-bad" href="{{ url_for('server_report', server_id=srv.id) }}">{{ srv.name }} ({{ srv.count }})</a> {% endfor %}{% else %}<span class="small muted">All compliant</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if matrix.servers %}
+<section class="card" aria-labelledby="srv-comp-h">
+  <h2 id="srv-comp-h">Server compliance posture</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Server</th><th>Controls passed</th><th>Readiness</th><th>Accepted risks</th><th>SARIF 2.1</th></tr></thead>
+      <tbody>
+        {% for s in matrix.servers %}
+        <tr>
+          <td><a class="row-link" href="{{ url_for('server_report', server_id=s.id) }}">{{ s.name }}</a></td>
+          <td>{{ s.passed }} / {{ s.total }}</td>
+          <td><span class="badge {{ 'b-green' if s.pct >= 80 else ('b-amber' if s.pct >= 50 else 'b-red') }}">{{ s.pct }}%</span></td>
+          <td>{{ s.accepted_risks }}</td>
+          <td><a class="btn btn-quiet btn-small" href="{{ url_for('server_report_sarif', server_id=s.id) }}">SARIF</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

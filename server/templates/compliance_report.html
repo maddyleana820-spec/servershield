@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Compliance Evidence Report: ServerShield{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>ServerShield Auditor Evidence Report</h1>
+    <p class="sub">Generated {{ generated_at }} for {{ user.email }} · {{ servers|length }} server(s) evaluated.</p>
+  </div>
+  <div class="inline-actions">
+    <button type="button" class="btn btn-quiet" data-print>Save as PDF / Print</button>
+    <a class="btn" href="{{ url_for('compliance_json') }}">Download JSON Evidence</a>
+  </div>
+</div>
+
+<section class="card mb-14">
+  <h2>Framework Summary</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Framework</th><th>Controls Passing</th><th>Score</th></tr></thead>
+      <tbody>
+        {% for fw in matrix.frameworks %}
+        <tr><td><b>{{ fw.name }}</b></td><td>{{ fw.pass }} / {{ fw.total }}</td><td>{{ fw.pct }}%</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Server Evidence Attestation</h2>
+  {% if servers %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Server</th><th>Grade</th><th>Last Checked</th><th>Accepted Risks</th><th>Owner Notes</th></tr></thead>
+      <tbody>
+        {% for s in servers %}
+        <tr>
+          <td><b>{{ s.name }}</b></td>
+          <td>{{ s.grade }} ({{ s.score }}/100)</td>
+          <td class="mono small">{{ s.received_at }}</td>
+          <td class="mono small">{{ s.ignored|join(", ") or "None" }}</td>
+          <td class="small">{{ s.row.notes or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">No reporting servers to attest yet.</p>{% endif %}
+</section>
+{% endblock %}

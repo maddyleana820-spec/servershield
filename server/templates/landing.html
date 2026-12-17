@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}ServerShield: see what attackers see on your server{% endblock %}
+{% block body_class %}home-body{% endblock %}
+{% block page %}
+{% set start_url = url_for('servers') if signed_in else url_for('login') %}
+{% set risk = (story.p_serious * 100)|round|int %}
+{% include "_glassbar.html" %}
+<main id="main" class="home-main" itemscope itemtype="https://schema.org/SoftwareApplication">
+  <meta itemprop="name" content="ServerShield">
+  <meta itemprop="applicationCategory" content="SecurityApplication">
+  <meta itemprop="operatingSystem" content="Linux">
+  <section class="stage" aria-labelledby="hero-title">
+    <div class="stage-copy">
+      <span class="pill"><span class="dot" aria-hidden="true"></span>{{ "Sample data: everything here is made up" if demo_data else "Read-only security checks for Linux" }}</span>
+      <h1 id="hero-title">See what attackers see. <span class="grad">Fix it in minutes.</span></h1>
+      <p class="lead" itemprop="description">A grade from A to F, checked from inside your server and from the internet, with the exact commands to fix each problem.</p>
+      <div class="stage-actions">
+        {% if public_demo and not signed_in %}
+        <a class="btn" href="{{ url_for('demo_enter') }}">{{ m.icon("play") }}Explore the live demo</a>
+        <a class="btn btn-quiet" href="{{ start_url }}">{{ m.icon("servers") }}Check a server</a>
+        {% else %}
+        <a class="btn" href="{{ start_url }}">{{ m.icon("servers") }}{{ "Open your servers" if signed_in else "Check a server" }}</a>
+        <a class="btn btn-quiet" href="{{ url_for('try_simulation', preset='student-flask') }}">{{ m.icon("play") }}Watch an attack</a>
+        {% endif %}
+      </div>
+      <div class="trust">
+        <span>{{ m.icon("lock") }}Never changes your server</span>
+        <span>{{ m.icon("eye") }}Inside + outside</span>
+        <span>{{ m.icon("zap") }}5-minute setup</span>
+      </div>
+    </div>
+
+    <div class="scene" aria-label="A sample server: {{ sample.dangers }} dangers, {{ risk }}% chance of a break-in in a week">
+      <div class="orbit" aria-hidden="true">
+        {% for p in sample.ports %}<span class="chip-port {{ p.state }}" data-orbit>{{ p.port }}</span>{% endfor %}
+      </div>
+      <div class="dial" data-tilt>
+        <div class="dial-ring" data-gauge="{{ risk }}"></div>
+        <div class="dial-core">
+          <div class="shield-ic">{{ m.icon("shield") }}</div>
+          <b><span data-count="{{ risk }}">{{ risk }}</span>%</b>
+          <small>break-in risk</small>
+        </div>
+      </div>
+      <div class="float float-1" data-depth="18"><span class="fi">{{ m.icon("alert") }}</span><span><b>{{ sample.dangers }} dangers</b>student-flask-app</span></div>
+      <div class="float float-2" data-depth="-14"><span class="fi">{{ m.icon("globe") }}</span><span><b>Port 5000 open</b>Dev server exposed</span></div>
+      <div class="float float-3" data-depth="12"><span class="fi">{{ m.icon("check") }}</span><span><b>Fix plan ready</b>3 steps to 0%</span></div>
+      <div class="float float-4" data-depth="-20"><span class="fi">{{ m.icon("clock") }}</span><span><b>{{ (story.median_hours * 3600)|short_duration if story.median_hours else "—" }}</b>to first break-in</span></div>
+    </div>
+  </section>
+
+  <nav class="doors" aria-label="Start here">
+    <a class="door" href="{{ start_url }}"><span class="well w-blue">{{ m.icon("servers") }}</span><span><b>{{ "Your servers" if signed_in else "Check a server" }}</b><small>Grade, fixes and alerts</small></span>{{ m.icon("arrow", "go") }}</a>
+    <a class="door" href="{{ url_for('try_simulation', preset='student-flask') }}"><span class="well w-orange">{{ m.icon("play") }}</span><span><b>Simulated attack</b><small>One week, a thousand times</small></span>{{ m.icon("arrow", "go") }}</a>
+    <a class="door" href="{{ url_for('learn') }}"><span class="well w-green">{{ m.icon("learn") }}</span><span><b>Every check</b><small>In plain words</small></span>{{ m.icon("arrow", "go") }}</a>
+  </nav>
+
+  <section class="strip" aria-label="{{ 'This dashboard so far' if impact else 'At a glance' }}">
+    {% if impact %}
+    <div><b data-count="{{ impact.servers }}">{{ impact.servers|num }}</b><span>{{ "server" if impact.servers == 1 else "servers" }}</span></div>
+    <div><b data-count="{{ impact.fixed }}">{{ impact.fixed|num }}</b><span>fixed</span></div>
+    <div><b data-count="{{ impact.attacks }}">{{ impact.attacks|num }}</b><span>attacks today</span></div>
+    <div><b>{{ impact.median_fix|short_duration if impact.median_fix is not none else "–" }}</b><span>typical fix</span></div>
+    {% else %}
+    <div><b data-count="{{ library|sum(attribute=1, start=[])|length }}">{{ library|sum(attribute=1, start=[])|length }}</b><span>checks</span></div>
+    <div><b data-count="25">25</b><span>ports tested</span></div>
+    <div><b data-count="1000">1,000</b><span>simulated attacks</span></div>
+    <div><b>0</b><span>changes made</span></div>
+    {% endif %}
+  </section>
+  <section class="geo-faq" aria-labelledby="geo-faq-h" itemscope itemtype="https://schema.org/FAQPage">
+    <div class="geo-faq-head">
+      <h2 id="geo-faq-h">How ServerShield Hardens Linux Servers</h2>
+      <p class="muted">Self-hosted inside+outside Linux security grading, 73-technique Monte Carlo attack modeling, and CIS / SOC 2 / PCI-DSS v4 mapping in a single read-only workflow.</p>
+    </div>
+    <div class="geo-faq-grid">
+      <article class="card geo-q" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+        <h3 itemprop="name">What does ServerShield check on a Linux server?</h3>
+        <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+          <p itemprop="text">It evaluates {{ library|sum(attribute=1, start=[])|length }} security checks across SSH, UFW/nftables, kernel sysctls, Docker containers, PostgreSQL/MySQL, systemd timers, SUID permissions, backups, open ports, TLS ciphers, HTTP headers, CORS, SPF/DMARC/CAA, and 31 secret-leak paths.</p>
+        </div>
+      </article>
+      <article class="card geo-q" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+        <h3 itemprop="name">Does the agent modify server configurations?</h3>
+        <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+          <p itemprop="text">No. The single-file Python push agent is strictly read-only. Fixes are provided as copyable commands or downloadable <code>remediate.sh</code> playbooks with <code>--dry-run</code>, config backups, SSH port guards, and <code>--rollback</code>.</p>
+        </div>
+      </article>
+      <article class="card geo-q" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+        <h3 itemprop="name">How are attack odds calculated in the simulation lab?</h3>
+        <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+          <p itemprop="text">Using Common Random Numbers Monte Carlo trials (200 to 5,000 campaigns) across 73 MITRE ATT&amp;CK techniques to quantify breach likelihood, full root control risk, and highest-impact choke-point fixes.</p>
+        </div>
+      </article>
+      <article class="card geo-q" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+        <h3 itemprop="name">Which exports and compliance standards are built in?</h3>
+        <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+          <p itemprop="text">Includes CIS Linux Level 1, SOC 2, and PCI-DSS v4.0 control mapping alongside SARIF 2.1.0, OpenMetrics Prometheus (<code>/metrics</code>), HTML audit packs, Markdown briefs, and CI/CD deploy gates.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <p class="home-foot">ServerShield · <a href="{{ url_for('features_hub') }}">all 46 features</a> · <a href="{{ url_for('download_agent') }}">read the agent's code</a> · <a href="{{ url_for('sitemap_xml') }}">sitemap.xml</a> · <a href="{{ url_for('llms_txt') }}">llms.txt</a></p>
+</main>
+{% endblock %}

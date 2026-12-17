@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Auto-Scans: ServerShield{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Scheduled Auto-Scans &amp; Heartbeats</h1>
+    <p class="sub">Continuous external port/TLS scanning every {{ prefs.auto_scan_hours }}h and agent heartbeat checks every {{ prefs.stale_minutes }}m.</p>
+  </div>
+  <div class="inline-actions">
+    <a class="btn btn-quiet" href="{{ url_for('settings') }}#monitoring">{{ m.icon("settings") }}Change schedule</a>
+    <form method="post" action="{{ url_for('scans_sweep') }}" class="inline-form">
+      <button class="btn" type="submit">{{ m.icon("radar") }}Sweep due servers now</button>
+    </form>
+  </div>
+</div>
+
+{% if notice and notice.startswith("swept-") %}
+<p class="form-note" role="status">Started {{ notice.split("-")[1] }} scheduled outside scan(s).{% if demo_data %} (Skipped in sample demo mode.){% endif %}</p>
+{% endif %}
+
+<section class="card" aria-labelledby="scans-h">
+  <div class="card-head">
+    <h2 id="scans-h">Fleet monitoring cadence</h2>
+    <span class="spacer"></span>
+    {% if silent_count %}<span class="badge b-amber">{{ silent_count }} silent dead-man alert{{ "" if silent_count == 1 else "s" }}</span>{% endif %}
+    <span class="chip">{{ servers|length }} server{{ "" if servers|length == 1 else "s" }}</span>
+  </div>
+  {% if servers %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Server</th>
+          <th>Agent Heartbeat</th>
+          <th>Public Target</th>
+          <th>Last Outside Scan</th>
+          <th>Schedule</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in servers %}
+        <tr>
+          <td><a class="row-link" href="{{ url_for('server_report', server_id=s.id) }}">{{ s.name }}</a>
+            {% if s.tags %}<div class="tag-inline">{% for t in s.tags %}<span class="tag-chip">#{{ t }}</span>{% endfor %}</div>{% endif %}</td>
+          <td>{% if s.stale %}<span class="overdue">{{ m.icon("clock") }}Silent ({{ s.last_seen_at|ago }})</span>
+              {% elif s.last_seen_at %}<span class="badge b-green">Live · {{ s.last_seen_at|ago }}</span>
+              {% else %}<span class="badge b-grey">Waiting</span>{% endif %}</td>
+          <td class="mono">{{ s.domain or s.last_ip or "—" }}</td>
+          <td>{% if s.scan %}
+                {% if s.scan.status == "done" %}<span class="badge b-green">Done · {{ s.scan.finished_at|ago }}</span>
+                {% elif s.scan.status == "running" %}<span class="badge b-blue">Running</span>
+                {% else %}<span class="badge b-amber">{{ s.scan.status|title }}</span>{% endif %}
+              {% else %}<span class="muted">Never scanned</span>{% endif %}</td>
+          <td>{% if prefs.auto_scan_hours == 0 %}<span class="badge b-grey">Manual only</span>
+              {% elif s.due %}<span class="badge b-amber">Due soon</span>
+              {% else %}<span class="badge b-blue">Every {{ prefs.auto_scan_hours }}h</span>{% endif %}</td>
+          <td>
+            {% if s.report_id and s.can_rescan %}
+            <form method="post" action="{{ url_for('scan_now', server_id=s.id) }}" class="inline-form">
+              <button class="btn btn-quiet btn-small" type="submit">Scan now</button>
+            </form>
+            {% else %}<span class="small muted">Cooldown / pending</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">{{ m.icon("radar") }}<b>No servers added yet</b><p>Add a server to schedule continuous external checks.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

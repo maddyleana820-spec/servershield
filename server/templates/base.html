@@ -1,0 +1,135 @@
+{% import "_macros.html" as m %}{% set ep = request.endpoint or "" %}{% set crumbs = { "servers": "Servers", "server_report": "Server report", "add_server": "Connect a server", "rotate_token": "New token", "scans_hub": "Auto-Scans", "diff_view": "Compare & Diff", "surface_hub": "Surface & DNS", "playbooks_hub": "Playbooks", "cve_radar": "CVE Radar", "compliance_hub": "Compliance", "compliance_report": "Compliance Evidence", "alerts_hub": "Alert Channels", "gates_hub": "Deploy Gates", "search_hub": "Search & Features", "features_hub": "All Features", "feature_page": "Feature Detail", "lab": "Simulation Lab", "lab_report": "Simulation", "try_simulation": "Simulated attack", "assistant": "Assistant", "settings": "Settings", "account": "Account", "users": "Users", "learn": "Learn", "learn_item": "Learn", "public_report": "Shared report", "login": "Sign in"} %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0a1d37">
+  <title>{% block title %}ServerShield{% endblock %}</title>
+  <link rel="canonical" href="{{ request.base_url }}">
+  <meta name="robots" content="{% block robots %}{{ 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1' if is_public_seo else 'noindex, nofollow' }}{% endblock %}">
+  {% block meta %}
+  <meta name="description" content="ServerShield checks your Linux server from the inside and from the internet, grades it, simulates attacks and gives you the commands to fix it.">
+  <meta property="og:title" content="ServerShield: see what attackers see on your server">
+  <meta property="og:description" content="Checks your Linux server from the inside and from the internet, simulates real attacks, and gives you the commands to fix what it finds.">
+  {% endblock %}
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="{{ request.base_url }}">
+  <meta property="og:site_name" content="ServerShield">
+  <meta property="og:image" content="{{ url_for('static', filename='share.jpg', _external=True) }}">
+  <meta property="og:image:alt" content="ServerShield Linux security inspection dashboard preview">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="{{ url_for('static', filename='share.jpg', _external=True) }}">
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="{{ url_for('sitemap_xml') }}">
+  <link rel="alternate" type="application/ld+json" title="ServerShield Schema" href="{{ url_for('schema_json') }}">
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="{{ url_for('llms_txt') }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <script src="{{ url_for('static', filename='theme.js', v=asset_v) }}"></script>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/inter-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=asset_v) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='theme.css', v=asset_v) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='soft.css', v=asset_v) }}">
+  {% block head %}{% endblock %}
+  <script src="{{ url_for('static', filename='fx.js', v=asset_v) }}" defer></script>
+  <script src="{{ url_for('static', filename='app.js', v=asset_v) }}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip" href="#main">Skip to content</a>
+{% block page %}
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="ServerShield">
+      <div class="tri" aria-hidden="true"></div>
+      <a class="side-brand" href="{{ url_for('landing') }}">
+        <span class="mark" aria-hidden="true">{{ m.icon("shield") }}</span>
+        <span><span class="t1">ServerShield</span><span class="t2">Server security</span></span>
+      </a>
+      <nav class="side-nav" aria-label="Main">
+        {% if signed_in %}
+        <p class="nav-sep">Monitor</p>
+        <a class="nav-btn" href="{{ url_for('servers') }}"{% if ep in ("servers", "server_report", "add_server", "rotate_token") %} aria-current="page"{% endif %}>{{ m.icon("servers") }}<span>Servers</span></a>
+        <a class="nav-btn" href="{{ url_for('scans_hub') }}"{% if ep == "scans_hub" %} aria-current="page"{% endif %}>{{ m.icon("radar") }}<span>Auto-Scans</span></a>
+        <a class="nav-btn" href="{{ url_for('diff_view') }}"{% if ep == "diff_view" and request.args.get("baseline") != "1" %} aria-current="page"{% endif %}>{{ m.icon("diff") }}<span>Compare &amp; Diff</span></a>
+        <a class="nav-btn" href="{{ url_for('diff_view', mode='servers', baseline='1') }}"{% if ep == "diff_view" and request.args.get("baseline") == "1" %} aria-current="page"{% endif %}>{{ m.icon("check") }}<span>Baseline Drift</span></a>
+        <a class="nav-btn" href="{{ url_for('surface_hub') }}"{% if ep == "surface_hub" %} aria-current="page"{% endif %}>{{ m.icon("globe") }}<span>Surface &amp; DNS</span></a>
+        <p class="nav-sep">Defend</p>
+        <a class="nav-btn" href="{{ url_for('playbooks_hub') }}"{% if ep == "playbooks_hub" %} aria-current="page"{% endif %}>{{ m.icon("terminal") }}<span>Playbooks</span></a>
+        <a class="nav-btn" href="{{ url_for('cve_radar') }}"{% if ep == "cve_radar" %} aria-current="page"{% endif %}>{{ m.icon("bug") }}<span>CVE Radar</span></a>
+        <a class="nav-btn" href="{{ url_for('compliance_hub') }}"{% if ep in ("compliance_hub", "compliance_report") %} aria-current="page"{% endif %}>{{ m.icon("badge") }}<span>Compliance</span></a>
+        <a class="nav-btn" href="{{ url_for('lab') }}"{% if ep.startswith("lab") or ep == "try_simulation" %} aria-current="page"{% endif %}>{{ m.icon("lab") }}<span>Simulation Lab</span></a>
+        <p class="nav-sep">Automate</p>
+        <a class="nav-btn" href="{{ url_for('alerts_hub') }}"{% if ep == "alerts_hub" %} aria-current="page"{% endif %}>{{ m.icon("bell") }}<span>Alert Channels</span></a>
+        <a class="nav-btn" href="{{ url_for('gates_hub') }}"{% if ep == "gates_hub" %} aria-current="page"{% endif %}>{{ m.icon("gate") }}<span>Deploy Gates</span></a>
+        <a class="nav-btn" href="{{ url_for('compliance_report') }}">{{ m.icon("check") }}<span>Audit Report</span></a>
+        <a class="nav-btn" href="{{ url_for('servers') }}#add">{{ m.icon("plus") }}<span>Connect Server</span></a>
+        <a class="nav-btn" href="{{ url_for('feature_page', slug='push-agent') }}">{{ m.icon("terminal") }}<span>Push Agent</span></a>
+        <p class="nav-sep">Help</p>
+        <a class="nav-btn" href="{{ url_for('features_hub') }}"{% if ep in ("features_hub", "feature_page") %} aria-current="page"{% endif %}>{{ m.icon("zap") }}<span>All 46 Features</span></a>
+        <a class="nav-btn" href="{{ url_for('feature_page', slug='ssh-hardening-keys') }}">{{ m.icon("key") }}<span>SSH Hardening</span></a>
+        <a class="nav-btn" href="{{ url_for('feature_page', slug='docker-container-security') }}">{{ m.icon("shield") }}<span>Container Audit</span></a>
+        <a class="nav-btn" href="{{ url_for('feature_page', slug='exposed-secrets-probes') }}">{{ m.icon("eye") }}<span>Secret Probes</span></a>
+        <a class="nav-btn" href="{{ url_for('search_hub') }}"{% if ep == "search_hub" %} aria-current="page"{% endif %}>{{ m.icon("search") }}<span>Search</span></a>
+        <a class="nav-btn" href="{{ url_for('assistant') }}"{% if ep == "assistant" %} aria-current="page"{% endif %}>{{ m.icon("assistant") }}<span>Assistant</span>{% if not ai_ready %}<span class="cnt">Set up</span>{% endif %}</a>
+        <a class="nav-btn" href="{{ url_for('learn') }}"{% if ep.startswith("learn") %} aria-current="page"{% endif %}>{{ m.icon("learn") }}<span>Learn</span></a>
+        <p class="nav-sep">Account</p>
+        <a class="nav-btn" href="{{ url_for('account') }}"{% if ep == "account" %} aria-current="page"{% endif %}>{{ m.icon("key") }}<span>Account</span></a>
+        <a class="nav-btn" href="{{ url_for('settings') }}"{% if ep == "settings" %} aria-current="page"{% endif %}>{{ m.icon("settings") }}<span>Settings</span></a>
+        {% if is_site_admin %}<a class="nav-btn" href="{{ url_for('users') }}"{% if ep == "users" %} aria-current="page"{% endif %}>{{ m.icon("user") }}<span>Users</span></a>{% endif %}
+        {% else %}
+        <p class="nav-sep">Explore</p>
+        <a class="nav-btn" href="{{ url_for('landing') }}">{{ m.icon("home") }}<span>Home</span></a>
+        <a class="nav-btn" href="{{ url_for('try_simulation', preset='student-flask') }}"{% if ep == "try_simulation" %} aria-current="page"{% endif %}>{{ m.icon("play") }}<span>Simulated attack</span></a>
+        <a class="nav-btn" href="{{ url_for('features_hub') }}"{% if ep in ("features_hub", "feature_page") %} aria-current="page"{% endif %}>{{ m.icon("zap") }}<span>All 46 Features</span></a>
+        <a class="nav-btn" href="{{ url_for('search_hub') }}"{% if ep == "search_hub" %} aria-current="page"{% endif %}>{{ m.icon("search") }}<span>Search</span></a>
+        <a class="nav-btn" href="{{ url_for('learn') }}"{% if ep.startswith("learn") %} aria-current="page"{% endif %}>{{ m.icon("learn") }}<span>Learn</span></a>
+        {% endif %}
+      </nav>
+      {% if signed_in %}
+      <div class="side-user">
+        <a class="avatar" href="{{ url_for('account') }}" aria-label="Your account">{{ user.name[:1]|upper }}</a>
+        <span class="who"><span class="nm">{{ user.name }}</span><span class="role-pill">{{ role_label }}</span></span>
+        <form method="post" action="{{ url_for('logout') }}"><button class="icon-btn" type="submit" title="Sign out" aria-label="Sign out">{{ m.icon("logout") }}</button></form>
+      </div>
+      {% else %}
+      <div class="side-user side-guest"><a class="btn btn-block" href="{{ url_for('login') }}">{{ m.icon("login") }}Sign in</a></div>
+      {% endif %}
+      <p class="side-foot">Read-only agent<br>Inside → outside → simulate → fix{% if signed_in %}<br><button type="button" class="kbd-trigger" data-open-palette title="Open command palette (Ctrl+K)">Search · Ctrl+K</button>{% endif %}</p>
+    </aside>
+
+    <div class="workspace">
+      <header class="top">
+        <div class="top-title">
+          <p class="crumbs">ServerShield <span>/</span> <b>{% block crumb %}{{ crumbs.get(ep, "Home") }}{% endblock %}</b></p>
+        </div>
+        <span class="spacer"></span>
+        <span class="datechip" data-today>{{ m.icon("calendar") }}<span></span></span>
+        {% if signed_in %}
+        <a class="theme-toggle glass-target" href="{{ url_for('search_hub') }}" aria-label="Search features, servers and checks" title="Search everything (Ctrl+K)">{{ m.icon("search") }}</a>
+        {% endif %}
+        <button type="button" class="theme-toggle glass-target" data-theme-toggle aria-label="Toggle dark mode" aria-pressed="false" title="Switch light / dark theme">{{ m.icon("moon", "ic-moon") }}{{ m.icon("sun", "ic-sun") }}</button>
+        {% if signed_in and ep != "add_server" and not demo_user %}
+        <a class="btn btn-accent" href="{{ url_for('servers') }}#add">{{ m.icon("plus") }}Add server</a>
+        {% endif %}
+      </header>
+      {% if demo_user %}
+      <aside class="banner banner-demo" aria-label="Demo notice">Live demo with sample data: look around and run simulations. Changes are switched off. <a href="{{ url_for('signup') }}">Create your own account</a> to check a real server.</aside>
+      {% elif demo_data %}
+      <aside class="banner banner-demo" aria-label="Sample data notice">Sample data: these servers and numbers are made up to show how ServerShield works.</aside>
+      {% endif %}
+      <main id="main" class="content">
+        {% block main %}<div class="page">{% block content %}{% endblock %}</div>{% endblock %}
+      </main>
+      <footer class="foot">
+        <span>ServerShield · read-only security checks for Linux servers</span>
+        <span><a href="{{ url_for('learn') }}">Every check</a> · <a href="{{ url_for('download_agent') }}">Agent code</a></span>
+      </footer>
+    </div>
+  </div>
+{% endblock %}
+  <div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+  <canvas class="hexfield" aria-hidden="true"></canvas>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="live" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>

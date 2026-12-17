@@ -1,0 +1,546 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ server.name }}: ServerShield report{% endblock %}
+{% block meta %}
+  <meta name="description" content="{% if report %}{{ server.name }} scored {{ report.grade }} ({{ report.score }}/100) on ServerShield.{% else %}ServerShield report for {{ server.name }}.{% endif %}">
+  <meta property="og:title" content="{% if report %}{{ server.name }}: grade {{ report.grade }} ({{ report.score }}/100){% else %}{{ server.name }}{% endif %} | ServerShield">
+  <meta property="og:description" content="{% if report %}{{ counts.critical }} dangers, {{ counts.warning }} warnings. Checked from the inside and from the internet.{% else %}Waiting for the first report.{% endif %}">
+{% endblock %}
+
+{% macro finding_body(f, key) -%}
+{% set ex = explain(f.id) %}
+<div class="finding-body">
+  {% if public %}
+  {% if ex %}<p class="found-line">{{ ex.what }}</p>{% endif %}
+  <p class="sub public-note">Details and the fix are only shown to the server's owner.</p>
+  {% else %}
+  <section class="explain-part explain-found">
+    <h3>What we found</h3>
+    <p>{{ f.why }}</p>
+    {% if f.evidence and f.evidence.names %}<p class="evidence">Settings in the file: <span class="mono">{{ f.evidence.names|join(", ") }}</span></p>{% endif %}
+    {% if f.warning %}<p class="fix-note">{{ m.signal_icon("warning") }}<span>{{ f.warning }}</span></p>{% endif %}
+  </section>
+  {% if f.fix %}
+  <section class="explain-part explain-fix fix-only">
+    <h3>Fix</h3>
+    {{ m.fix(f.fix, key) }}
+  </section>
+  {% endif %}
+  {% endif %}
+  {% if ex and not public %}
+  <details class="why-matters">
+    <summary>Why it matters</summary>
+    <p>{{ ex.what }}</p>
+    <ul class="harm">{% for h in ex.harm %}<li>{{ h }}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  <div class="finding-actions">
+    {% if not public %}
+    {% set mt = mitre_for(f.id) %}
+    <span class="mitre-pill" title="{{ mt.name }}">ATT&amp;CK {{ mt.id }}</span>
+    {% endif %}
+    {% if f.evidence and f.evidence.confirm and not public %}
+    <form class="confirm-form" method="post" action="{{ url_for('confirm_changes', server_id=server.id) }}">
+      <input type="hidden" name="kind" value="{{ f.evidence.confirm }}">
+      <button class="btn btn-quiet btn-small" type="submit">These changes were mine</button>
+    </form>
+    {% endif %}
+    {% if not public and not f.ignored %}
+    <form class="confirm-form" method="post" action="{{ url_for('ignore_finding', server_id=server.id) }}">
+      <input type="hidden" name="finding_id" value="{{ f.id }}">
+      <input type="hidden" name="action" value="ignore">
+      <button class="btn btn-quiet btn-small" type="submit">Accept risk</button>
+    </form>
+    <form class="confirm-form" method="post" action="{{ url_for('ignore_finding', server_id=server.id) }}">
+      <input type="hidden" name="finding_id" value="{{ f.id }}">
+      <input type="hidden" name="action" value="snooze">
+      <input type="hidden" name="days" value="7">
+      <button class="btn btn-quiet btn-small" type="submit">Snooze 7d</button>
+    </form>
+    {% endif %}
+    {% if not public and ai_ready %}<a class="btn btn-quiet btn-small ask-ai" href="{{ url_for('assistant', server=server.id, finding=f.id) }}">{{ m.icon("assistant") }}Ask the assistant</a>{% endif %}
+    {% if ex and ex.id in learnable %}<a class="learn-link" href="{{ url_for('learn_item', fid=ex.id) }}">Learn more</a>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{% block main %}
+{% if not public and (not report or (outside and outside.status == "running")) %}
+<div hidden data-wait-url="{{ url_for('server_status', server_id=server.id) }}" data-wait-for="{{ 'report' if not report else 'scan' }}"></div>
+{% elif not public %}
+<div class="update-bar" hidden data-watch-url="{{ url_for('server_status', server_id=server.id) }}"
+     data-report-id="{{ report.id }}" data-signature="{{ signature }}" data-grade="{{ report.grade }}" data-score="{{ report.score }}">
+  <p class="update-text"></p>
+  <button type="button" class="btn btn-small" data-reload>Show it</button>
+</div>
+{% endif %}
+<div class="report-band tint-{{ report.grade if report else 'none' }}">
+  <div class="wrap">
+    {% if agent_update and not public %}
+      <aside class="banner banner-demo agent-update" aria-labelledby="agent-update-h">
+        <p id="agent-update-h"><b>Update this server's agent.</b> It runs version {{ agent_update.current }}; this dashboard has {{ agent_update.latest }}, which checks more and reports package versions correctly. Run this on the server (it replaces the agent and sends a fresh report):</p>
+        {{ m.commands(["sudo curl -fsSL " ~ dashboard_url ~ "/agent/servershield_agent.py -o /opt/servershield/servershield_agent.py && sudo python3 /opt/servershield/servershield_agent.py"], "agent-update-cmd") }}
+      </aside>
+    {% endif %}
+    {% if public %}
+      <p class="shared-note">This is a shared, read-only report. It shows the grade and the kinds of problems; addresses are partly hidden, and the details, fixes, open ports and logins are left out.</p>
+    {% else %}
+
+    {% endif %}
+
+    {% if not report %}
+    <section class="report-hero">
+      <div class="grade-card grade-none" role="img" aria-label="No grade yet"><span class="grade-letter" aria-hidden="true">?</span><span class="grade-stamp" aria-hidden="true">Waiting</span></div>
+      <div class="hero-body">
+        <h1>{{ server.name }}</h1>
+        <p class="hero-meta">Waiting for the first report. Run step 4 of the install on the server. This page updates by itself when it arrives.</p>
+      </div>
+    </section>
+    {% else %}
+    <section class="report-hero" aria-labelledby="server-name">
+      {{ m.grade_card(report.grade, report.score, "Checked " ~ (report.received_at|ago)) }}
+      <div class="hero-body">
+        <h1 id="server-name">{{ server.name }}</h1>
+        <p class="hero-meta">
+          {{ facts.os.pretty_name or "Linux server" }} · {{ report.received_at|stamp }}{% if source_ip %} · <span class="mono">{{ source_ip }}</span>{% endif %}
+          {% if facts.system and facts.system.memory_used_percent is not none %} · RAM {{ facts.system.memory_used_percent }}%{% endif %}
+          {% if facts.system and facts.system.load_1m is not none %} · Load {{ facts.system.load_1m }}{% endif %}
+        </p>
+        {% if not public and server.notes %}<p class="sub">{{ server.notes }}</p>{% endif %}
+        {% if verdict %}<p class="verdict">{{ verdict }}</p>{% endif %}
+        {% if verify_delta and verify_delta.score_diff > 0 %}
+        <p class="form-note" role="status">Verified improvement: Grade {{ verify_delta.prev_grade }} ({{ verify_delta.prev_score }}) → {{ report.grade }} ({{ report.score }}), +{{ verify_delta.score_diff }} pts{% if verify_delta.fixed_count %} · {{ verify_delta.fixed_count }} resolved{% endif %}.</p>
+        {% endif %}
+        {% if scan_notice == "verified" %}
+        <p class="form-note" role="status">Verification scan &amp; re-grade triggered for {{ server.name }}.</p>
+        {% endif %}
+        {% if fleet_drift and fleet_drift.drifted and baseline_server %}
+        <p class="sub">Baseline drift vs <strong>{{ baseline_server.name }}</strong>: {{ fleet_drift.summary }} · <a href="{{ url_for('diff_view', mode='servers', baseline='1', right_server=server.id) }}">Compare diff</a></p>
+        {% endif %}
+        {% if changes %}
+        <details class="changes">
+          <summary>Since the previous report:
+            {% if changes.fixed %}<span class="chg chg-fixed">{{ changes.fixed|length }} fixed</span>{% endif %}
+            {% if changes.new %}<span class="chg chg-new">{{ changes.new|length }} new</span>{% endif %}
+          </summary>
+          <ul class="checks">
+            {% for title in changes.fixed %}<li class="check check-good"><span class="check-name">Fixed</span><span>{{ title }}</span></li>{% endfor %}
+            {% for severity, title in changes.new %}<li class="check {{ 'check-bad' if severity == 'critical' else 'check-warn' if severity == 'warning' else 'check-unknown' }}"><span class="check-name">New</span><span>{{ title }}</span></li>{% endfor %}
+          </ul>
+        </details>
+        {% endif %}
+        <div class="hero-row">
+          <ul class="tiles" aria-label="Problems found">
+            <li class="tile sev-critical"><span class="tile-value" data-count="{{ counts.critical }}">{{ counts.critical }}</span><span class="tile-label">{{ m.signal_icon("critical") }}Danger</span></li>
+            <li class="tile sev-warning"><span class="tile-value" data-count="{{ counts.warning }}">{{ counts.warning }}</span><span class="tile-label">{{ m.signal_icon("warning") }}Warning</span></li>
+            <li class="tile sev-info"><span class="tile-value" data-count="{{ counts.info }}">{{ counts.info }}</span><span class="tile-label">{{ m.signal_icon("info") }}Notice</span></li>
+          </ul>
+          {% if history and history.count > 1 %}
+          <figure class="trend">
+            <svg class="chart" viewBox="0 0 {{ history.width }} {{ history.height }}" role="img"
+                 aria-label="Score over the last {{ history.count }} reports, from {{ history.points[0].score }} to {{ history.last.score }}">
+              <line class="grid" x1="{{ history.left }}" x2="{{ history.right }}" y1="{{ history.top_line }}" y2="{{ history.top_line }}"/>
+              <line class="axis" x1="{{ history.left }}" x2="{{ history.right }}" y1="{{ history.baseline }}" y2="{{ history.baseline }}"/>
+              <path class="line draw" d="{{ history.path }}" pathLength="1"/>
+              <circle class="dot" cx="{{ history.last.x }}" cy="{{ history.last.y }}" r="4"/>
+              {% for p in history.points %}
+              <circle class="hit" cx="{{ p.x }}" cy="{{ p.y }}" r="12" data-tip-value="{{ p.score }} of 100" data-tip-label="{{ p.when }}"/>
+              {% endfor %}
+            </svg>
+            <figcaption>
+              {% if history.delta > 0 %}Up {{ history.delta }} points{% elif history.delta < 0 %}Down {{ -history.delta }} points{% else %}No change{% endif %}
+              over the last {{ history.count }} reports
+            </figcaption>
+          </figure>
+          {% endif %}
+        </div>
+        <div class="hero-actions">
+          {% if not public %}
+          <form method="post" action="{{ url_for('lab_run') }}" data-busy="Simulating attacks on {{ server.name }}">
+            <input type="hidden" name="source" value="server:{{ server.id }}">
+            <button type="submit" class="btn btn-small">Simulate attacks on this server</button>
+          </form>
+          <form method="post" action="{{ url_for('verify_fixes', server_id=server.id) }}">
+            <button type="submit" class="btn btn-quiet btn-small">Verify fixes</button>
+          </form>
+          <form method="post" action="{{ url_for('set_golden_baseline', server_id=server.id) }}">
+            <input type="hidden" name="next" value="{{ url_for('server_report', server_id=server.id) }}">
+            {% if is_baseline %}<input type="hidden" name="action" value="clear"><button type="submit" class="btn btn-quiet btn-small">Golden Baseline ✓</button>
+            {% else %}<button type="submit" class="btn btn-quiet btn-small">Set Baseline</button>{% endif %}
+          </form>
+          <a class="btn btn-quiet btn-small" href="{{ url_for('server_report_json', server_id=server.id) }}">Export JSON</a>
+          <a class="btn btn-quiet btn-small" href="{{ url_for('server_report_sarif', server_id=server.id) }}">Export SARIF</a>
+          <a class="btn btn-quiet btn-small" href="{{ url_for('server_report_brief', server_id=server.id) }}">Export Brief</a>
+          {% endif %}
+          <button type="button" class="btn btn-quiet btn-small" data-print>Save as PDF</button>
+        </div>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+
+<div class="wrap">
+{% if report %}
+{% if stale and not public %}
+<p class="notice-strip">No report for {{ server.last_seen_at|ago|replace(" ago", "") }}. Check that the server is running and that <code>/etc/cron.d/servershield</code> still exists.</p>
+{% endif %}
+
+<div class="report-grid">
+  {# ---------------------------------------------------------------- findings #}
+  <section class="fixes" aria-labelledby="fix-heading">
+    {% if to_fix %}
+      <h2 id="fix-heading">Fix these, in this order</h2>
+      {% if counts.critical %}<p class="sub">Urgent: {{ counts.critical }} critical exposure{{ "" if counts.critical == 1 else "s" }} can be exploited immediately. Remediate before your next deploy.</p>{% endif %}
+    {% else %}
+      <h2 id="fix-heading">Nothing urgent to fix</h2>
+      <p class="sub">No dangers or warnings.</p>
+    {% endif %}
+
+    <ol class="findings">
+      {% for f in to_fix %}
+      <li>
+        <details class="finding sev-{{ f.severity }}"{% if f.severity == "critical" %} open{% endif %}>
+          <summary>
+            <span class="signal">{{ m.signal_icon(f.severity) }}{{ signal[f.severity] }}</span>
+            <span class="finding-title"><span class="finding-num">{{ loop.index }}.</span> {{ f.title }}</span>
+            {{ m.chevron() }}
+          </summary>
+          {{ finding_body(f, "fix-" ~ loop.index) }}
+        </details>
+      </li>
+      {% endfor %}
+    </ol>
+
+    {% if notes %}
+    <h3 class="notes-heading">Good to know</h3>
+    <ul class="findings">
+      {% for f in notes %}
+      <li>
+        <details class="finding sev-info">
+          <summary>
+            <span class="signal">{{ m.signal_icon("info") }}Notice</span>
+            <span class="finding-title">{{ f.title }}</span>
+            {{ m.chevron() }}
+          </summary>
+          {{ finding_body(f, "note-" ~ loop.index) }}
+        </details>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if ignored and not public %}
+    <details class="passed">
+      <summary><span class="passed-count">{{ ignored|length }}</span> accepted risk{{ "s" if ignored|length != 1 }}</summary>
+      <ul class="checks">
+        {% for f in ignored %}
+        <li class="check">
+          <span>{{ f.title }}{% if f.id in snoozed_map %} <span class="badge b-blue">Snoozed until {{ snoozed_map[f.id][:10] }}</span>{% endif %}</span>
+          <form method="post" action="{{ url_for('ignore_finding', server_id=server.id) }}">
+            <input type="hidden" name="finding_id" value="{{ f.id }}">
+            <input type="hidden" name="action" value="restore">
+            <button class="btn btn-quiet btn-small" type="submit">Restore</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+    {% if compliance and not public %}
+    <details class="passed">
+      <summary><span class="passed-count">{{ compliance|selectattr("passed")|list|length }}/{{ compliance|length }}</span> security baseline domains passed</summary>
+      <ul class="checks">
+        {% for c in compliance %}
+        <li class="check {{ 'check-good' if c.passed else 'check-warn' }}">
+          <span>{{ c.domain }}</span>
+          <span class="sub">{{ "Passed" if c.passed else c.failed_controls|join(", ") }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+    {% if to_fix and not public %}
+    <section class="card whatif-card" id="whatif-panel" data-whatif-url="{{ url_for('server_whatif', server_id=server.id) }}" data-base-score="{{ report.score }}">
+      <div class="ai-head-row">
+        <h3>Interactive What-If Grade Simulator</h3>
+        <button type="button" id="whatif-reset" class="btn btn-quiet btn-small">Reset</button>
+      </div>
+      <div class="whatif-preview">
+        <span>Projected grade: <strong id="whatif-grade">{{ report.grade }}</strong></span>
+        <span>Score: <strong id="whatif-score">{{ report.score }}</strong>/100</span>
+        <span class="sub" id="whatif-delta">No change</span>
+      </div>
+      <ul class="whatif-list">
+        {% for f in to_fix[:8] %}
+        <li><label><input type="checkbox" data-whatif-box value="{{ f.id }}"> Fix {{ f.title }}</label></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    {% if passed %}
+    <details class="passed"{% if not to_fix %} open{% endif %}>
+      <summary><span class="passed-count">{{ passed|length }}</span> checks passed</summary>
+      <ul class="checks passed-list">
+        {% for label in passed %}<li class="check check-good"><span>{{ label }}</span></li>{% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+    {% if fixes %}
+    <section class="fixed-log" aria-labelledby="fixed-heading">
+      <h3 id="fixed-heading"><span class="fixed-count">{{ fix_count }}</span> problem{{ "s" if fix_count != 1 }} fixed so far</h3>
+      <p class="sub">{% if fix_median is not none %}Typical time from ServerShield finding a problem to it being gone: <strong>{{ fix_median|duration }}</strong>. {% endif %}Measured between reports, which arrive every 15 minutes.</p>
+      <ul class="checks fix-list">
+        {% for x in fixes %}<li class="check check-good"><span>{{ x.title }}</span><span class="fix-time">Fixed {{ x.fixed_at|ago }}{% if x.seconds is not none %}, within {{ x.seconds|duration }} of being found{% endif %}</span></li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    <p class="score-note">How the score works: every server starts at 100. Each danger costs 20 points, each warning 8 and each notice 2.</p>
+  </section>
+
+  {# ---------------------------------------------------------------- side: attacks, ports, sharing #}
+  <aside class="side" aria-label="Server activity">
+    <section class="panel outside-panel" id="outside" aria-labelledby="outside-heading">
+      <h2 id="outside-heading">Seen from the internet</h2>
+      {% if not outside %}
+        <p class="sub">Not checked from outside yet. It runs automatically after the agent's next report.</p>
+      {% elif outside.status == "running" %}
+        <p class="scan-status"><span class="spinner" aria-hidden="true"></span>Checking your server from the internet. This takes about 10 to 20 seconds, and this page updates by itself.</p>
+      {% elif outside.status == "refused" %}
+        <p class="sub">{{ outside.message }}</p>
+      {% elif outside.status == "error" %}
+        <p class="sub">{{ outside.message }} Try again in a minute.</p>
+      {% else %}
+        <p class="sub">Checked <span class="mono">{{ outside.target }}</span>{% if outside.domain %} ({{ outside.domain }}){% endif %} {{ outside.finished_at|ago }}.</p>
+        {% if outside.old_address %}<p class="sub">Your server's address has changed since then. A new check starts with the next report.</p>{% endif %}
+        {% if outside.rows %}
+        <table class="outside-table">
+          <thead><tr><th scope="col">Port</th><th scope="col">Your server says</th><th scope="col">The internet says</th></tr></thead>
+          <tbody>
+            {% for r in outside.rows %}
+            <tr>
+              <td><span class="mono num">{{ r.port }}</span><span class="what">{{ r.what }}</span></td>
+              <td>{{ r.inside }}</td>
+              <td><span class="reach reach-{{ r.marker }}">{{ r.label }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+        {% if outside.quiet_ports %}<p class="ports-note">We also tried {{ outside.quiet_ports }} other common ports. None of them answered.</p>{% endif %}
+        {% if outside.skipped_ports %}<p class="ports-note">Not checked: port{{ "s" if outside.skipped_ports|length > 1 }} {{ outside.skipped_ports|join(", ") }}. This dashboard's host blocks outgoing connections to {{ "them" if outside.skipped_ports|length > 1 else "it" }} (common for mail ports), so we can't tell whether {{ "they're" if outside.skipped_ports|length > 1 else "it's" }} open.</p>{% endif %}
+        <h3>Website and services</h3>
+        {% if outside.no_website %}<p class="sub">No website answered on ports 80, 443, 8080, 8000, 5000 or 3000.</p>{% endif %}
+        {% if outside.checks %}
+        <ul class="checks">
+          {% for state, name, text in outside.checks %}
+          <li class="check check-{{ state }}"><span class="check-name">{{ name }}</span><span>{{ text }}</span></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      {% endif %}
+
+      {% if not public and report and not demo_data %}
+        {% if scan_notice == "wait" %}<p class="form-note" role="status">A check started less than 2 minutes ago. Give it a moment, then try again.</p>{% endif %}
+        {% if not outside or outside.status != "running" %}
+        <form method="post" action="{{ url_for('scan_now', server_id=server.id) }}" class="scan-form">
+          <button class="btn btn-quiet" type="submit">{% if outside %}Check again from outside{% else %}Check from outside now{% endif %}</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{{ url_for('set_domain', server_id=server.id) }}" class="domain-form">
+          <label for="domain">Website domain <span class="sub">(optional, to check its HTTPS certificate)</span></label>
+          <div class="inline-field">
+            <input id="domain" name="domain" value="{{ server.domain or '' }}" placeholder="for example myproject.xyz" maxlength="253" autocomplete="off" spellcheck="false">
+            <button class="btn btn-quiet" type="submit">Save</button>
+          </div>
+          {% if domain_notice == "bad" %}<p class="form-note" role="alert">That doesn't look like a domain name. Enter just the name, like myproject.xyz.</p>{% endif %}
+          <p class="ports-note">We still connect only to your server's own address; the domain is only sent as the website name.</p>
+        </form>
+      {% endif %}
+    </section>
+
+    <section class="panel" aria-labelledby="attacks-heading">
+      <h2 id="attacks-heading">Login attacks</h2>
+      <p class="stat">
+        <span class="stat-value">{{ activity.failed_attempts|num }}</span>
+        <span class="stat-label">failed SSH logins from {{ activity.unique_ips|num }} different addresses{% if activity.source and "24 hours" in activity.source %} in the last 24 hours{% endif %}</span>
+      </p>
+      {% if activity.first_attack and activity.first_attack.seconds_after_boot is not none %}
+      <p class="first-attack">Bots first tried to log in <strong>{{ activity.first_attack.seconds_after_boot|duration }}</strong> after this server started.</p>
+      {% endif %}
+
+      {% if hourly and hourly.total %}
+      <figure class="chart-figure">
+        <svg class="chart" viewBox="0 0 {{ hourly.width }} {{ hourly.height }}" role="img"
+             aria-label="Failed logins per hour over the last 24 hours. Busiest hour: {{ hourly.peak.value|num }} attempts, {{ hourly.peak.label|lower }}.">
+          {% for t in hourly.ticks %}
+          <line class="{{ 'axis' if loop.first else 'grid' }}" x1="{{ hourly.left }}" x2="{{ hourly.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+          <text x="{{ hourly.left - 6 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>
+          {% endfor %}
+          {% for c in hourly.columns %}
+          <g class="col">
+            {% if c.path %}<path class="bar" d="{{ c.path }}"/>{% endif %}
+            <rect class="hit" x="{{ c.hit_x }}" y="{{ hourly.top }}" width="{{ c.hit_w }}" height="{{ hourly.plot_h }}"
+                  data-tip-value="{{ c.value|num }} attempt{{ 's' if c.value != 1 }}" data-tip-label="{{ c.label }}"/>
+          </g>
+          {% endfor %}
+          <text class="peak" x="{{ hourly.peak.cx }}" y="{{ hourly.peak.top - 6 }}" text-anchor="middle">{{ hourly.peak.value|num }}</text>
+          {% for x in hourly.x_labels %}
+          <text x="{{ x.x }}" y="{{ hourly.height - 6 }}" text-anchor="{{ x.anchor }}">{{ x.label }}</text>
+          {% endfor %}
+        </svg>
+        <figcaption class="chart-caption">Failed logins per hour. Bots don't sleep.</figcaption>
+      </figure>
+      <details class="table-view">
+        <summary>Show as a table</summary>
+        <table>
+          <thead><tr><th scope="col">Hour</th><th scope="col">Attempts</th></tr></thead>
+          <tbody>
+            {% for c in hourly.columns|reverse %}<tr><td>{{ c.label }}</td><td class="num">{{ c.value|num }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </details>
+      {% endif %}
+
+      {% if usernames %}
+      <h3>Usernames bots tried</h3>
+      <svg class="chart" viewBox="0 0 {{ usernames.width }} {{ usernames.height }}" role="img"
+           aria-label="Usernames tried most: {% for r in usernames.rows %}{{ r.full_name }}, {{ r.count }} times{% if not loop.last %}; {% endif %}{% endfor %}">
+        {% for r in usernames.rows %}
+        <g class="col">
+          <text class="uname" x="0" y="{{ r.label_y + 4 }}">{{ r.name }}</text>
+          <path class="bar" d="{{ r.path }}"/>
+          <text class="val" x="{{ r.value_x }}" y="{{ r.label_y + 4 }}">{{ r.count|num }}</text>
+          <rect class="hit" x="0" y="{{ r.hit_y }}" width="{{ usernames.width }}" height="{{ r.hit_h }}"
+                data-tip-value="{{ r.count|num }} attempt{{ 's' if r.count != 1 }}" data-tip-label="Username: {{ r.full_name }}"/>
+        </g>
+        {% endfor %}
+      </svg>
+      {% endif %}
+
+      {% if activity.top_ips %}
+      <h3>Busiest attacking addresses</h3>
+      <ul class="logins">
+        {% for ip, count in activity.top_ips %}<li><span class="mono">{{ ip }}</span><span>{{ count|num }}</span></li>{% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if not public %}
+      <h3>Logins that worked</h3>
+      {% if activity.successful_logins %}
+      <ul class="logins">
+        {% for s in activity.successful_logins %}
+        <li><span><strong>{{ s.user }}</strong> from <span class="mono">{{ s.ip }}</span></span><span class="sub">{{ s.method }}, {{ s.count }}×</span></li>
+        {% endfor %}
+      </ul>
+      <p class="chart-caption">Check that you recognise every one of these.</p>
+      {% else %}
+      <p class="sub">None in this period.</p>
+      {% endif %}
+      {% endif %}
+    </section>
+
+    {% if not public %}
+    <section class="panel" aria-labelledby="ports-heading">
+      <h2 id="ports-heading">Open ports</h2>
+      {% if ports %}
+      <table>
+        <thead><tr><th scope="col">Port</th><th scope="col">Program</th><th scope="col">Reachable from</th></tr></thead>
+        <tbody>
+          {% for p in ports %}
+          <tr>
+            <td class="mono num">{{ p.port }}<span class="proto">/{{ p.proto }}</span></td>
+            <td>{{ p.processes|join(", ") or "Unknown" }}{% if p.user %} <span class="sub">as {{ p.user }}</span>{% endif %}</td>
+            {% set marker = "expected" if (p.port in (22, 80, 443) and p.reach|reach_class == "open") else p.reach|reach_class %}
+            <td><span class="reach reach-{{ marker }}">{{ p.reach|reach_label }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="ports-note">"Any network" means the internet can reach it unless a firewall blocks it. SSH (22) and websites (80, 443) are expected to be public.</p>
+      {% else %}
+      <p class="sub">The agent couldn't list open ports. Run it with sudo.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if not public and not demo_data %}
+    <section class="panel" id="alerts" aria-labelledby="alerts-heading">
+      <h2 id="alerts-heading">Alerts</h2>
+      <p class="sub">Get a message in Discord or Slack when this server gets a new danger or a worse grade, or when its agent stops reporting.</p>
+      {% if alert_notice == "bad" %}<p class="form-note" role="alert">That isn't a Discord or Slack webhook address. It should start with https://discord.com/api/webhooks/ or https://hooks.slack.com/services/</p>{% endif %}
+      {% if alert_notice == "sent" %}<p class="form-note" role="status">Test alert sent. Check your channel.</p>{% endif %}
+      {% if alert_notice == "failed" %}<p class="form-note" role="alert">Discord or Slack didn't accept the test alert. Check that the webhook still exists.</p>{% endif %}
+      {% if webhook_label %}
+        <p><strong>{{ webhook_label }}</strong></p>
+        <div class="actions">
+          <form method="post" action="{{ url_for('test_alert', server_id=server.id) }}"><button class="btn btn-quiet btn-small" type="submit">Send a test alert</button></form>
+          <form method="post" action="{{ url_for('save_alerts', server_id=server.id) }}"><input type="hidden" name="action" value="remove"><button class="btn btn-quiet btn-small" type="submit">Turn alerts off</button></form>
+        </div>
+      {% else %}
+        <form method="post" action="{{ url_for('save_alerts', server_id=server.id) }}">
+          <label for="webhook">Webhook address</label>
+          <div class="inline-field">
+            <input id="webhook" name="webhook" type="url" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" spellcheck="false" required>
+            <button class="btn btn-quiet" type="submit">Save</button>
+          </div>
+        </form>
+        <p class="ports-note">In Discord: Server settings, then Integrations, then Webhooks, then New Webhook, then Copy Webhook URL.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if not public %}
+    <section class="panel" id="share" aria-labelledby="share-heading">
+      <h2 id="share-heading">Public link</h2>
+      {% if server.share_slug %}
+        <p class="sub">Anyone with this link can see the grade and the kinds of problems. The details and fixes, open ports, usernames bots tried and successful logins stay private, and addresses are partly hidden.</p>
+        <div class="share-url"><code id="share-url">{{ share_url }}</code><button type="button" class="copy" data-copy="share-url">Copy</button></div>
+        <h3>Badge for your README</h3>
+        <p class="sub">Shows this server's live grade on GitHub.</p>
+        <div class="share-url"><code id="badge-code">[![Server security]({{ badge_url }})]({{ share_url }})</code><button type="button" class="copy" data-copy="badge-code">Copy</button></div>
+        <h3>Security gate for your deploys</h3>
+        <p class="sub">Add this step to a GitHub Actions workflow. It fails when this server drops below grade B or has a danger.</p>
+        <div class="share-url"><code class="code-block" id="gate-code">- name: Server security gate
+  run: curl -fsS "{{ gate_url }}?min=B&amp;max_dangers=0"</code><button type="button" class="copy" data-copy="gate-code">Copy</button></div>
+        <form method="post" action="{{ url_for('toggle_share', server_id=server.id) }}"><button class="btn btn-quiet" type="submit">Stop sharing</button></form>
+      {% else %}
+        <p class="sub">Create a read-only link to show this report to others. It shows the grade and the kinds of problems, never the details or the fixes.</p>
+        <form method="post" action="{{ url_for('toggle_share', server_id=server.id) }}"><button class="btn btn-quiet" type="submit">Create a public link</button></form>
+      {% endif %}
+    </section>
+
+    {% if not demo_data %}
+    <section class="panel" id="manage" aria-labelledby="manage-heading">
+      <h2 id="manage-heading">Server settings</h2>
+      <h3>Notes</h3>
+      {% if manage_notice == "notes" %}<p class="form-note" role="status">Notes saved.</p>{% endif %}
+      <form method="post" action="{{ url_for('save_notes', server_id=server.id) }}">
+        <label for="server-notes">What this server runs (private to you)</label>
+        <div class="inline-field">
+          <input id="server-notes" name="notes" maxlength="500" value="{{ server.notes or '' }}" placeholder="e.g. Production API + Redis">
+          <button class="btn btn-quiet" type="submit">Save</button>
+        </div>
+      </form>
+      <h3>Replace the agent's token</h3>
+      <p class="sub">Do this if the token leaked, or after a break-in: someone with root on the server can read it and send
+        fake reports. The old token stops working at once, and you'll get a new one to put on the server.</p>
+      <form method="post" action="{{ url_for('rotate_token', server_id=server.id) }}"><button class="btn btn-quiet" type="submit">Replace the token</button></form>
+      <h3>Delete this server</h3>
+      <p class="sub">Removes the server, its reports and its outside checks from ServerShield. It doesn't touch the server
+        itself: to remove the agent there, run <code>sudo rm -r /opt/servershield /etc/servershield.env /etc/cron.d/servershield</code>.</p>
+      {% if manage_notice == "confirm" %}<p class="form-note" role="alert">Type confirm to delete this server, so nothing was deleted.</p>{% endif %}
+      <form method="post" action="{{ url_for('delete_server', server_id=server.id) }}">
+        <label for="confirm-delete">Type <strong>confirm</strong> to remove <strong>{{ server.name }}</strong></label>
+        <div class="inline-field">
+          <input id="confirm-delete" name="confirm" placeholder="confirm" autocomplete="off" spellcheck="false" required>
+          <button class="btn btn-danger" type="submit">Remove server</button>
+        </div>
+      </form>
+    </section>
+    {% endif %}
+    {% endif %}
+  </aside>
+</div>
+{% endif %}
+</div>
+{% endblock %}

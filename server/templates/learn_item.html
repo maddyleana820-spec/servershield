@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ entry.name }}: ServerShield{% endblock %}
+{% block meta %}
+  <meta name="description" content="{{ entry.what }}">
+  <meta property="og:title" content="{{ entry.name }} | ServerShield Security Check">
+  <meta property="og:description" content="{{ entry.what }}">
+{% endblock %}
+{% block body_class %}page-learn{% endblock %}
+{% block main %}
+<article itemscope itemtype="https://schema.org/TechArticle">
+<meta itemprop="articleSection" content="{{ entry.category }}">
+<section class="learn-hero">
+  <div class="wrap">
+    <p class="crumbs"><a href="{{ url_for('learn') }}">Every check</a> <span aria-hidden="true">/</span> <a href="{{ url_for('learn') }}#{{ entry.category|lower|replace(' ', '-') }}">{{ entry.category }}</a></p>
+    <h1 itemprop="headline">{{ entry.name }}</h1>
+    <p class="lede" itemprop="description">{{ entry.what }}</p>
+  </div>
+</section>
+<div class="wrap learn-item">
+  <div class="learn-main">
+    <section class="harm-block" aria-labelledby="harm-heading">
+      <h2 id="harm-heading">What can go wrong</h2>
+      <ul class="harm harm-large">{% for h in entry.harm %}<li>{{ h }}</li>{% endfor %}</ul>
+    </section>
+    {% if model %}
+    <section class="model-block" aria-labelledby="model-heading">
+      <h2 id="model-heading">In the attack simulation</h2>
+      <dl class="model">
+        <div><dt>Bots usually find it after</dt><dd>{{ model.find }}</dd></div>
+        <div><dt>Chance the attack works</dt><dd>{{ model.chance }}</dd></div>
+        <div><dt>What they get</dt><dd>{{ model.gives }}</dd></div>
+      </dl>
+      <p class="sub">These are the simulation's assumptions, not measurements. Real attacks vary.</p>
+    </section>
+    {% endif %}
+    <section aria-labelledby="fix-heading">
+      <h2 id="fix-heading">Fix</h2>
+      {% if fix_lines %}<div class="fix-only">{{ m.fix(fix_lines, "learn-fix") }}</div>{% endif %}
+      <div class="learn-actions">
+        {% if switch %}<a class="btn" href="{{ url_for('lab', switch=switch) }}#build-heading">Simulate a server with this problem</a>{% endif %}
+        <a class="btn btn-quiet" href="{{ url_for('servers') }}">Check my server for it</a>
+      </div>
+    </section>
+  </div>
+  <aside class="learn-side" aria-label="Related">
+    {% if presets %}
+    <section class="panel">
+      <h2>Common setups with this problem</h2>
+      <ul class="plain-list">{% for key, name in presets %}<li><a href="{{ url_for('try_simulation', preset=key) }}">{{ name }}</a></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+    {% if related %}
+    <section class="panel">
+      <h2>Also in {{ entry.category }}</h2>
+      <ul class="plain-list">{% for e in related %}<li><a href="{{ url_for('learn_item', fid=e.id) }}">{{ e.name }}</a></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+</article>
+{% endblock %}

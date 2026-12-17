@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Search &amp; All Features: ServerShield{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Search &amp; Platform Feature Directory</h1>
+    <p class="sub">Search across {{ counts.features }} platform features, {{ counts.checks }} security checks, {{ counts.techniques }} attack simulation models, your servers, and active findings.</p>
+  </div>
+  <div class="inline-actions">
+    <a class="btn btn-quiet btn-small" href="{{ url_for('features_hub') }}">All {{ counts.features }} feature pages</a>
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="card kpi k-blue"><div class="kpi-top"><span class="lbl">Platform Features</span><span class="ki">{{ m.icon("shield") }}</span></div>
+    <div class="kpi-val" data-count="{{ counts.features }}">{{ counts.features }}</div><div class="kpi-sub">Across 5 core domains</div></div>
+  <div class="card kpi k-green"><div class="kpi-top"><span class="lbl">Security Checks</span><span class="ki">{{ m.icon("learn") }}</span></div>
+    <div class="kpi-val" data-count="{{ counts.checks }}">{{ counts.checks }}</div><div class="kpi-sub">{{ counts.outside }} outside + {{ counts.checks - counts.outside }} host checks</div></div>
+  <div class="card kpi k-amber"><div class="kpi-top"><span class="lbl">Simulation Models</span><span class="ki">{{ m.icon("lab") }}</span></div>
+    <div class="kpi-val" data-count="{{ counts.techniques }}">{{ counts.techniques }}</div><div class="kpi-sub">+ {{ counts.modifiers }} modifiers</div></div>
+  <div class="card kpi k-orange"><div class="kpi-top"><span class="lbl">Compliance Controls</span><span class="ki">{{ m.icon("badge") }}</span></div>
+    <div class="kpi-val" data-count="{{ counts.compliance }}">{{ counts.compliance }}</div><div class="kpi-sub">CIS L1 · SOC 2 · PCI-DSS</div></div>
+</div>
+
+<section class="card mb-14" aria-labelledby="search-box-h">
+  <h2 id="search-box-h" class="visually-hidden">Search ServerShield</h2>
+  <form method="get" action="{{ url_for('search_hub') }}" class="search-form">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="search" name="q" value="{{ q }}" class="search-input" placeholder="Search anything: e.g. docker, firewall, backup, wireguard, sarif, simulate, ssh…" autofocus>
+    <button class="btn" type="submit">{{ m.icon("search") }}Search</button>
+    {% if q %}<a class="btn btn-quiet" href="{{ url_for('search_hub', kind=kind) }}">Clear</a>{% endif %}
+  </form>
+  <div class="tag-bar" aria-label="Filter search results">
+    <a class="tag-pill {{ 'is-active' if kind == 'all' else '' }}" href="{{ url_for('search_hub', q=q, kind='all') }}">All</a>
+    <a class="tag-pill {{ 'is-active' if kind == 'features' else '' }}" href="{{ url_for('search_hub', q=q, kind='features') }}">Features ({{ features|length }})</a>
+    <a class="tag-pill {{ 'is-active' if kind == 'checks' else '' }}" href="{{ url_for('search_hub', q=q, kind='checks') }}">Checks ({{ checks|length }})</a>
+    <a class="tag-pill {{ 'is-active' if kind == 'findings' else '' }}" href="{{ url_for('search_hub', q=q, kind='findings') }}">Active Findings ({{ findings|length }})</a>
+    <a class="tag-pill {{ 'is-active' if kind == 'servers' else '' }}" href="{{ url_for('search_hub', q=q, kind='servers') }}">Servers ({{ servers|length }})</a>
+    <a class="tag-pill {{ 'is-active' if kind == 'compliance' else '' }}" href="{{ url_for('search_hub', q=q, kind='compliance') }}">Compliance ({{ compliance|length }})</a>
+  </div>
+</section>
+
+{% if kind in ("all", "servers") and servers %}
+<section class="card mb-14" aria-labelledby="res-srv-h">
+  <h2 id="res-srv-h">Servers ({{ servers|length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Server</th><th>Grade</th><th>Target / Domain</th><th>Tags</th></tr></thead>
+      <tbody>
+        {% for s in servers %}
+        <tr>
+          <td><a class="row-link" href="{{ s.url }}">{{ s.name }}</a></td>
+          <td>{% if s.grade %}<span class="grade-pill grade-{{ s.grade }}">{{ s.grade }}</span> {{ s.score }}/100{% else %}—{% endif %}</td>
+          <td class="mono small">{{ s.domain or s.last_ip or "—" }}</td>
+          <td>{% for t in s.tags %}<span class="tag-chip">#{{ t }}</span> {% else %}—{% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if kind in ("all", "findings") and findings %}
+<section class="card mb-14" aria-labelledby="res-find-h">
+  <h2 id="res-find-h">Active Fleet Findings ({{ findings|length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Severity</th><th>Finding</th><th>Server</th></tr></thead>
+      <tbody>
+        {% for f in findings[:40] %}
+        <tr>
+          <td><span class="badge {{ 'b-red' if f.severity == 'critical' else 'b-amber' if f.severity == 'warning' else 'b-blue' }}">{{ f.severity|title }}</span></td>
+          <td><a class="row-link" href="{{ f.url }}">{{ f.title }}</a></td>
+          <td class="small muted">{{ f.server_name }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if kind in ("all", "features") %}
+<section class="card mb-14" aria-labelledby="res-feat-h">
+  <div class="card-head">
+    <h2 id="res-feat-h">All Platform Features ({{ features|length }})</h2>
+    <span class="spacer"></span>
+    <span class="chip">{{ counts.features }} built-in modules</span>
+  </div>
+  {% if features %}
+  <div class="feature-grid">
+    {% for feat in features %}
+    <a class="feature-item" href="{{ feat.url }}">
+      <span class="badge b-blue">{{ feat.category }}</span>
+      <h3>{{ feat.title }}</h3>
+      <p class="small muted">{{ feat.desc }}</p>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">No features matched "{{ q }}".</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if kind in ("all", "checks") %}
+<section class="card mb-14" aria-labelledby="res-chk-h">
+  <h2 id="res-chk-h">Security &amp; Health Checks ({{ checks|length }})</h2>
+  {% if checks %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Category</th><th>Rule ID</th><th>Est. Fix</th></tr></thead>
+      <tbody>
+        {% for c in checks %}
+        <tr>
+          <td><a class="row-link" href="{{ c.url }}">{{ c.name }}</a><div class="small muted">{{ c.what }}</div></td>
+          <td><span class="badge b-grey">{{ c.category }}</span></td>
+          <td class="mono small">{{ c.id }}</td>
+          <td class="small muted">{{ c.minutes }}m</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No security checks matched "{{ q }}".</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if kind in ("all", "compliance") and compliance %}
+<section class="card" aria-labelledby="res-comp-h">
+  <h2 id="res-comp-h">Compliance Controls ({{ compliance|length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Framework</th><th>Control</th><th>Mapped Rules</th></tr></thead>
+      <tbody>
+        {% for ctrl in compliance %}
+        <tr>
+          <td><span class="badge b-blue">{{ ctrl.framework }}</span></td>
+          <td><a class="row-link" href="{{ ctrl.url }}">{{ ctrl.id }} · {{ ctrl.title }}</a></td>
+          <td class="mono small">{{ ctrl.match|join(", ") }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

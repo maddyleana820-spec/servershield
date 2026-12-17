@@ -1,0 +1,19 @@
+{% import "_macros.html" as m %}
+<header class="glass-bar">
+  <a class="brand-row" href="{{ url_for('landing') }}">
+    <span class="mark" aria-hidden="true">{{ m.icon("shield") }}</span>
+    <span><span class="t1">ServerShield</span><span class="t2">Server security</span></span>
+  </a>
+  <nav class="glass-links" aria-label="Main">
+    {% if signed_in %}<a href="{{ url_for('servers') }}">Servers</a><a href="{{ url_for('lab') }}">Simulation Lab</a><a href="{{ url_for('assistant') }}">Assistant</a>{% endif %}
+    <a href="{{ url_for('try_simulation', preset='student-flask') }}">Simulated attack</a>
+    <a href="{{ url_for('learn') }}">Learn</a>
+  </nav>
+  <span class="spacer"></span>
+  <button type="button" class="theme-toggle glass-target" data-theme-toggle aria-label="Toggle dark mode" aria-pressed="false" title="Switch light / dark theme">{{ m.icon("moon", "ic-moon") }}{{ m.icon("sun", "ic-sun") }}</button>
+  {% if signed_in %}
+  <a class="btn btn-small" href="{{ url_for('servers') }}">Open dashboard {{ m.icon("arrow") }}</a>
+  {% else %}
+  {% if request.endpoint != "login" %}<a class="btn btn-small" href="{{ url_for('login') }}">Sign in {{ m.icon("arrow") }}</a>{% endif %}
+  {% endif %}
+</header>

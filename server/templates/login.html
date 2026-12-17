@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Sign in: ServerShield{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='passkey.js') }}" defer></script>{% endblock %}
+{% block body_class %}home-body{% endblock %}
+{% block page %}
+{% include "_glassbar.html" %}
+<main id="main" class="signin-wrap">
+  <div class="signin">
+    <div class="well-lg">{{ m.icon("shield") }}</div>
+    <h1>Sign in</h1>
+    <p class="muted">Welcome back. Your servers are waiting.</p>
+    {% if demo_data %}<p class="form-note">Sample dashboard: sign in with <b>demo@example.com</b> and <b>sample-password-2026</b>.</p>{% endif %}
+    {% if public_demo %}<p class="form-note">Just looking? <a href="{{ url_for('demo_enter') }}">Explore the live demo</a>: sample servers, no account needed.</p>{% endif %}
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" class="auth-form">
+      {% if challenge %}
+      <input type="hidden" name="challenge" value="{{ challenge }}">
+      <div class="field">
+        <label for="totp">2FA code for {{ email }}</label>
+        <input id="totp" name="totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus>
+        <p class="field-hint">Enter the 6-digit code from your authenticator app.</p>
+      </div>
+      {% else %}
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="username" value="{{ email or '' }}" required{% if not email %} autofocus{% endif %}>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="pw-wrap">
+          <input id="password" name="password" type="password" autocomplete="current-password" required{% if email %} autofocus{% endif %}>
+          <button class="pw-toggle" type="button" data-pw-toggle aria-label="Show password" aria-pressed="false">{{ m.icon("eye") }}</button>
+        </div>
+      </div>
+      {% endif %}
+      <button class="btn btn-block" type="submit">Sign in {{ m.icon("arrow") }}</button>
+    </form>
+    {% if not challenge %}
+    <p id="passkey-login-status" class="form-error" hidden role="alert"></p>
+    <button type="button" id="btn-passkey-login" class="btn btn-quiet btn-block passkey-btn"
+            data-begin-url="{{ url_for('passkey_login_begin') }}"
+            data-complete-url="{{ url_for('passkey_login_complete') }}">Sign in with a Passkey</button>
+    {% endif %}
+    {% if can_sign_up %}
+    <p class="auth-switch">New here? <a href="{{ url_for('signup') }}">Create an account</a></p>
+    {% else %}
+    <p class="auth-switch">No account? Ask your dashboard's admin to add you.</p>
+    {% endif %}
+    <a class="door" href="{{ url_for('try_simulation', preset='student-flask') }}"><span class="well w-orange">{{ m.icon("play") }}</span><span><b>Watch a simulated attack</b><small>No sign-in needed</small></span>{{ m.icon("arrow", "go") }}</a>
+  </div>
+</main>
+{% endblock %}

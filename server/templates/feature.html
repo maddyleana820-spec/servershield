@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ feat.title }}: ServerShield{% endblock %}
+{% block meta %}
+  <meta name="description" content="{{ feat.desc }} — {{ feat.how }}">
+  <meta property="og:title" content="{{ feat.title }} | ServerShield">
+  <meta property="og:description" content="{{ feat.desc }}">
+{% endblock %}
+{% block content %}
+<div itemscope itemtype="https://schema.org/TechArticle">
+<meta itemprop="articleSection" content="{{ feat.category }}">
+<div class="page-head">
+  <div>
+    <p class="small muted"><a href="{{ url_for('features_hub') }}">All {{ total }} features</a> / {{ feat.category }} / Feature {{ index }} of {{ total }}</p>
+    <h1 itemprop="headline">{{ feat.title }}</h1>
+    <p class="sub" itemprop="description">{{ feat.desc }}</p>
+  </div>
+  <div class="inline-actions">
+    <a class="btn" href="{{ workspace_url }}">{{ m.icon("arrow") }}Open workspace</a>
+    <a class="btn btn-quiet btn-small" href="{{ url_for('search_hub') }}">{{ m.icon("search") }}Search</a>
+  </div>
+</div>
+
+<div class="hub-split mb-14">
+  <section class="card" aria-labelledby="how-h">
+    <h2 id="how-h">How It Works</h2>
+    <p>{{ feat.how }}</p>
+    <p class="small muted">Category: <strong>{{ feat.category }}</strong> · Slug: <code>{{ feat.slug }}</code></p>
+    <div class="inline-actions">
+      <a class="btn btn-small" href="{{ url_for('feature_page', slug=prev_feat.slug) }}">← {{ prev_feat.title }}</a>
+      <a class="btn btn-quiet btn-small" href="{{ url_for('feature_page', slug=next_feat.slug) }}">{{ next_feat.title }} →</a>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="fleet-h">
+    <div class="card-head">
+      <h2 id="fleet-h">Live Fleet Status</h2>
+      <span class="spacer"></span>
+      {% if related_checks %}
+        {% if affected_count %}
+        <span class="badge b-amber">{{ affected_count }} server{{ "" if affected_count == 1 else "s" }} affected</span>
+        {% else %}
+        <span class="badge b-green">All clear</span>
+        {% endif %}
+      {% else %}
+        <span class="badge b-blue">{{ fleet_rows|length }} server{{ "" if fleet_rows|length == 1 else "s" }} connected</span>
+      {% endif %}
+    </div>
+    {% if not signed_in %}
+    <p class="muted"><a href="{{ url_for('login', next=request.path) }}">Sign in</a> or run a <a href="{{ url_for('try_simulation', preset='student-flask') }}">simulated attack</a> to inspect live fleet telemetry for this feature.</p>
+    {% elif fleet_rows %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Server</th><th>Grade</th><th>Status for this feature</th></tr></thead>
+        <tbody>
+          {% for s in fleet_rows %}
+          <tr>
+            <td><a class="row-link" href="{{ s.url }}">{{ s.name }}</a></td>
+            <td>{% if s.grade %}<span class="grade-pill grade-{{ s.grade }}">{{ s.grade }}</span> {{ s.score }}/100{% else %}Pending{% endif %}</td>
+            <td>
+              {% if s.hits %}
+                <span class="badge b-red">{{ s.hits|length }} active hit{{ "" if s.hits|length == 1 else "s" }}</span>
+              {% elif related_checks %}
+                <span class="badge b-green">Clear</span>
+              {% else %}
+                <a class="small" href="{{ workspace_url }}">Inspect in workspace</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">No servers connected yet. <a href="{{ url_for('servers') }}#add">Add a server</a> to evaluate this feature on live telemetry.</p>
+    {% endif %}
+  </section>
+</div>
+
+{% if related_checks %}
+<section class="card" aria-labelledby="rules-h">
+  <h2 id="rules-h">Related Security &amp; Health Checks ({{ related_checks|length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Rule ID</th><th>Est. Fix</th></tr></thead>
+      <tbody>
+        {% for c in related_checks %}
+        <tr>
+          <td><a class="row-link" href="{{ c.url }}">{{ c.name }}</a><div class="small muted">{{ c.what }}</div></td>
+          <td class="mono small">{{ c.id }}</td>
+          <td class="small muted">{{ c.minutes }}m</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+</div>
+{% endblock %}

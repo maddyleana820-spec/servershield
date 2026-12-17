@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Users: ServerShield{% endblock %}
+{% block content %}
+<div class="settings-wrap settings-wide">
+  <h1>Users</h1>
+  <p class="sub">Everyone sees only their own servers. Every account is an admin and can manage accounts here.</p>
+  {% if notice == "deleted" %}<p class="form-note" role="status">The account and its servers were deleted.</p>{% endif %}
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  {% if created %}
+  <div class="settings-card created-pass" role="status">
+    <h2>{{ "New password for" if created.reset else "Account created for" }} {{ created.name }}</h2>
+    <p class="sub">Give them these details. The password is shown only once; they can change it on their Account page.</p>
+    <div class="cmd"><code>Email:    {{ created.email }}
+Password: {{ created.password }}</code></div>
+  </div>
+  {% endif %}
+
+  <section class="settings-card" aria-labelledby="add-h">
+    <h2 id="add-h">Add a person</h2>
+    <form method="post" class="ai-form-settings">
+      <input type="hidden" name="action" value="add">
+      <div class="field-row">
+        <div><label for="n">Name</label><input id="n" name="name" maxlength="60" required></div>
+        <div><label for="e">Email</label><input id="e" name="email" type="email" required></div>
+      </div>
+      <div class="form-actions"><button class="btn" type="submit">{{ m.icon("plus") }}Add and make a password</button></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="list-h">
+    <h2 id="list-h">{{ people|length }} account{{ "" if people|length == 1 else "s" }}</h2>
+    <div class="table-wrap">
+      <table class="user-table">
+        <thead><tr><th>Person</th><th>Role</th><th class="hide-sm">Servers</th><th class="hide-sm">Last sign-in</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+        {% for p in people %}
+        <tr>
+          <td><b>{{ p.name }}</b>{% if p.id == user.id %} <span class="muted">(you)</span>{% endif %}<br><small class="muted">{{ p.email }}</small></td>
+          <td>{% if p.role == 'auditor' %}<span class="badge b-amber">Auditor</span>{% elif p.is_admin and p.role == "admin" %}<span class="badge b-blue">Admin</span>{% else %}<span class="badge b-grey">Member</span>{% endif %}</td>
+          <td class="hide-sm">{{ p.servers }}</td>
+          <td class="hide-sm">{{ p.last_login_at|ago if p.last_login_at else "Never" }}</td>
+          <td class="row-actions">
+            {% if p.id != user.id %}
+            <details class="row-menu">
+              <summary class="btn btn-quiet btn-small">Manage</summary>
+              <div class="row-menu-body">
+                <form method="post"><input type="hidden" name="user_id" value="{{ p.id }}">
+                  <button class="btn btn-quiet btn-small" name="action" value="reset">New password</button>
+                </form>
+                <form method="post"><input type="hidden" name="user_id" value="{{ p.id }}"><input type="hidden" name="action" value="role">
+                  {% if p.role == "admin" and p.is_admin %}
+                  <button class="btn btn-quiet btn-small" name="role" value="user">Remove admin</button>
+                  {% else %}
+                  <button class="btn btn-quiet btn-small" name="role" value="admin">Make admin</button>
+                  {% endif %}
+                  {% if p.role == "auditor" %}
+                  <button class="btn btn-quiet btn-small" name="role" value="user">Make member</button>
+                  {% else %}
+                  <button class="btn btn-quiet btn-small" name="role" value="auditor">Make read-only auditor</button>
+                  {% endif %}
+                </form>
+                <form method="post" class="del-form"><input type="hidden" name="user_id" value="{{ p.id }}"><input type="hidden" name="action" value="delete">
+                  <label for="c{{ p.id }}">Type <b>{{ p.email }}</b> to delete</label>
+                  <input id="c{{ p.id }}" name="confirm" autocomplete="off">
+                  <button class="btn btn-danger btn-small" type="submit">Delete account</button>
+                </form>
+              </div>
+            </details>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

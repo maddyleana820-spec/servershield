@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}CVE Radar: ServerShield{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>CVE, KEV &amp; EPSS Threat Radar</h1>
+    <p class="sub">Checks each server's exact package versions against {{ catalog_count }} built-in advisories (with Ubuntu 22.04/24.04 and Debian 12's own fixed versions) and, after a sync, OSV.dev, CISA KEV &amp; FIRST EPSS.{% if synced_at %} Last feed sync: <span class="mono">{{ synced_at|ago }}</span>.{% endif %}</p>
+  </div>
+  {% if is_admin %}
+  <form method="post" action="{{ url_for('cve_sync') }}" data-busy="Syncing threat feeds">
+    <button class="btn btn-small" type="submit">{{ m.icon("radar") }}Sync Live Feeds</button>
+  </form>
+  {% endif %}
+</div>
+{% if notice == "synced" %}<p class="form-note" role="status">Live OSV.dev, CISA KEV, and FIRST EPSS threat intelligence refreshed.</p>{% endif %}
+{% if notice == "partial" %}<p class="form-error" role="alert">Some feeds couldn't be reached, so only part of the live data was refreshed. Your host may block outgoing connections to api.osv.dev, www.cisa.gov or api.first.org.</p>{% endif %}
+
+<div class="hub-grid">
+  <div class="card kpi k-red"><div class="kpi-top"><span class="lbl">CISA KEV hits</span><span class="ki">{{ m.icon("bug") }}</span></div>
+    <div class="kpi-val">{{ kev_hits }}</div><div class="kpi-sub">Actively exploited{% if kev_total %} ({{ kev_total }} tracked){% endif %}</div></div>
+  <div class="card kpi k-amber"><div class="kpi-top"><span class="lbl">Unique CVEs matched</span><span class="ki">{{ m.icon("alert") }}</span></div>
+    <div class="kpi-val">{{ advisories|length }}</div><div class="kpi-sub">Across {{ servers|length }} reporting server(s)</div></div>
+  <div class="card kpi k-blue"><div class="kpi-top"><span class="lbl">Advisories tracked</span><span class="ki">{{ m.icon("shield") }}</span></div>
+    <div class="kpi-val">{{ catalog_count }}</div><div class="kpi-sub">Local catalog + OSV/EPSS</div></div>
+</div>
+
+<section class="card mb-14" aria-labelledby="cve-adv-h">
+  <h2 id="cve-adv-h">Matched fleet advisories</h2>
+  {% if advisories %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>CVE</th><th>Priority</th><th>Package</th><th>CVSS / EPSS</th><th>Summary &amp; Remediation</th><th>Affected servers</th></tr></thead>
+      <tbody>
+        {% for adv in advisories %}
+        <tr>
+          <td class="mono"><b>{{ adv.cve }}</b>{% if adv.kev %}<br><span class="cve-kev">CISA KEV</span>{% endif %}</td>
+          <td><span class="badge {{ 'tier-p1' if adv.tier.startswith('P1') else ('tier-p2' if adv.tier.startswith('P2') else 'tier-p3') }}">{{ adv.tier }}</span></td>
+          <td class="mono">{{ adv.pkg }}<br><small class="muted">fixed in {{ adv.fixed }}</small></td>
+          <td>{% if adv.cvss is not none %}<span class="badge {{ 'b-red' if adv.cvss >= 8.0 else 'b-amber' if adv.cvss >= 4.0 else 'b-grey' }}">{{ adv.cvss }}</span>{% else %}<span class="badge b-grey">CVSS ?</span>{% endif %}<br><small class="muted">{% if adv.epss_pct is not none %}EPSS {{ adv.epss_pct }}%{% else %}EPSS: sync to fetch{% endif %}</small></td>
+          <td><b>{{ adv.title }}</b><br><small class="muted">{{ adv.remediation }}</small>{% if adv.note %}<br><small class="muted"><b>Check first:</b> {{ adv.note }}</small>{% endif %}</td>
+          <td>{% for srv in adv.servers %}<a class="chip" href="{{ url_for('server_report', server_id=srv.id) }}">{{ srv.name }} ({{ srv.installed }})</a> {% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No known vulnerable versions matched across your reporting servers right now.</p>
+  {% endif %}
+</section>
+
+{% if servers %}
+<section class="card" aria-labelledby="cve-srv-h">
+  <h2 id="cve-srv-h">Per-server package telemetry</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Server</th><th>Kernel</th><th>Tracked packages</th><th>CVEs matched</th></tr></thead>
+      <tbody>
+        {% for s in servers %}
+        <tr>
+          <td><a class="row-link" href="{{ url_for('server_report', server_id=s.id) }}">{{ s.name }}</a></td>
+          <td class="mono small">{{ s.facts.get("os", {}).get("kernel") or "—" }}</td>
+          <td>{{ s.pkg_count }} reported</td>
+          <td>{% if s.cves %}<span class="badge b-red">{{ s.cves|length }} CVE(s)</span>{% else %}<span class="badge b-green">Clear</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

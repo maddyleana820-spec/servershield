@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Create an account: ServerShield{% endblock %}
+{% block body_class %}home-body{% endblock %}
+{% block page %}
+{% include "_glassbar.html" %}
+<main id="main" class="signin-wrap">
+  <div class="signin">
+    <div class="well-lg">{{ m.icon("key") }}</div>
+    <h1>{{ "Set up ServerShield" if first else "Create your account" }}</h1>
+    <p class="muted">{{ "This first account is the admin." if first else "Your servers stay private to your account." }}</p>
+    {% if public_demo and not first %}<p class="form-note">Just looking? <a href="{{ url_for('demo_enter') }}">Explore the live demo</a> first, no account needed.</p>{% endif %}
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" class="auth-form">
+      {% if need_code %}
+      <div class="field">
+        <label for="setup_code">Setup code</label>
+        <input id="setup_code" name="setup_code" autocomplete="off" spellcheck="false" required autofocus aria-describedby="setup-code-help">
+        <p class="field-hint" id="setup-code-help">Only the person hosting this dashboard has it: it's the <code>SETUP_CODE</code> value in the host's environment settings. It's needed once, for the first (admin) account.</p>
+      </div>
+      {% endif %}
+      <div class="field">
+        <label for="name">Name</label>
+        <input id="name" name="name" autocomplete="name" value="{{ form.name or '' }}" maxlength="60" required{% if not need_code %} autofocus{% endif %}>
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="username" value="{{ form.email or '' }}" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="pw-wrap">
+          <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required data-pw-meter>
+          <button class="pw-toggle" type="button" data-pw-toggle aria-label="Show password" aria-pressed="false">{{ m.icon("eye") }}</button>
+        </div>
+        <div class="pw-meter" aria-hidden="true"><i></i></div>
+        <p class="field-hint">At least 10 characters. A few unrelated words work well.</p>
+      </div>
+      <button class="btn btn-block" type="submit">Create account {{ m.icon("arrow") }}</button>
+    </form>
+    {% if not first %}<p class="auth-switch">Already have an account? <a href="{{ url_for('login') }}">Sign in</a></p>{% endif %}
+  </div>
+</main>
+{% endblock %}

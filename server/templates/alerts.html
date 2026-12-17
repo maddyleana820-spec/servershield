@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Alert Channels: ServerShield{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Alert Channels, Routing &amp; Maintenance Snooze</h1>
+    <p class="sub">Route alerts to Slack, Discord, Microsoft Teams, Telegram, HTTPS webhooks, or SMTP email with maintenance snooze windows.</p>
+  </div>
+</div>
+
+{% if notice %}<p class="form-note" role="status">Alert settings updated ({{ notice }}).</p>{% endif %}
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="card mb-14" aria-labelledby="ch-srv-h">
+  <h2 id="ch-srv-h">Per-server webhook routing &amp; snooze windows</h2>
+  {% if servers %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Server</th><th>Current Channel</th><th>Webhook &amp; Routing</th><th>Maintenance Snooze</th></tr></thead>
+      <tbody>
+        {% for s in servers %}
+        <tr>
+          <td><a class="row-link" href="{{ url_for('server_report', server_id=s.id) }}">{{ s.name }}</a>
+            {% if s.snoozed %}<span class="badge b-amber">Snoozed until {{ s.snooze_until[:16] }}</span>{% endif %}</td>
+          <td class="small">{{ s.webhook_masked or "Not set" }}<br><span class="muted">Route: {{ s.alert_routing }} · {{ s.alert_format }}</span></td>
+          <td>
+            <form method="post" class="inline-form">
+              <input type="hidden" name="action" value="channel">
+              <input type="hidden" name="server_id" value="{{ s.id }}">
+              <input name="webhook" type="url" placeholder="https://hooks.slack.com/..." autocomplete="off" aria-describedby="wh-help-{{ s.id }}">
+              <small id="wh-help-{{ s.id }}" class="muted">Telegram: https://api.telegram.org/bot&lt;TOKEN&gt;/sendMessage?chat_id=&lt;CHAT_ID&gt; (get the chat ID by messaging your bot, then opening https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates).</small>
+              <select name="alert_format">
+                {% for k, label in [("auto", "Auto"), ("slack", "Slack"), ("discord", "Discord"), ("teams", "Teams"), ("telegram", "Telegram"), ("webhook", "HTTPS JSON")] %}
+                <option value="{{ k }}"{% if s.alert_format == k %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+              <select name="alert_routing">
+                <option value="all"{% if s.alert_routing == "all" %} selected{% endif %}>All regressions</option>
+                <option value="critical_only"{% if s.alert_routing == "critical_only" %} selected{% endif %}>Dangers only</option>
+              </select>
+              <button class="btn btn-quiet btn-small" type="submit">Save</button>
+              {% if s.alert_webhook %}<button class="btn btn-quiet btn-small" name="clear_webhook" value="1" type="submit">Remove</button>{% endif %}
+            </form>
+          </td>
+          <td>
+            <form method="post" class="inline-form">
+              <input type="hidden" name="action" value="snooze">
+              <input type="hidden" name="server_id" value="{{ s.id }}">
+              <button class="btn btn-quiet btn-small" name="hours" value="1" type="submit">1h</button>
+              <button class="btn btn-quiet btn-small" name="hours" value="4" type="submit">4h</button>
+              <button class="btn btn-quiet btn-small" name="hours" value="24" type="submit">24h</button>
+              {% if s.snoozed %}<button class="btn btn-quiet btn-small" name="hours" value="0" type="submit">Resume</button>{% endif %}
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">Add a server first to configure per-server alert channels.</p>{% endif %}
+</section>
+
+<section class="settings-card" aria-labelledby="smtp-h">
+  <h2 id="smtp-h">SMTP Email Alerts</h2>
+  <p class="sub">Send instant emails alongside webhooks whenever a server drops a grade or goes silent.</p>
+  <form method="post" class="auth-form">
+    <div class="field-row">
+      <div><label for="sh">SMTP host</label><input id="sh" name="smtp_host" value="{{ smtp.get('smtp_host', '') }}" placeholder="smtp.example.com"></div>
+      <div><label for="sp">Port</label><input id="sp" name="smtp_port" type="number" value="{{ smtp.get('smtp_port', 587) }}"></div>
+    </div>
+    <div class="field-row">
+      <div><label for="sf">From email</label><input id="sf" name="smtp_from" value="{{ smtp.get('smtp_from', '') }}" placeholder="alerts@example.com"></div>
+      <div><label for="st">Recipient email</label><input id="st" name="smtp_to" value="{{ smtp.get('smtp_to', '') }}" placeholder="security@example.com"></div>
+    </div>
+    <div class="field-row">
+      <div><label for="su">SMTP username (optional)</label><input id="su" name="smtp_user" value="{{ smtp.get('smtp_user', '') }}"></div>
+      <div><label for="spw">SMTP password / app token</label><input id="spw" name="smtp_pass" type="password" placeholder="{{ 'Saved (leave blank to keep)' if smtp.get('smtp_pass') else '' }}"></div>
+    </div>
+    <div class="field">
+      <label class="switch"><input type="checkbox" name="smtp_enabled" value="1"{% if smtp.get('enabled') %} checked{% endif %}><span>Enable SMTP email alerts</span></label>
+    </div>
+    <div class="form-actions">
+      <button class="btn" type="submit" name="action" value="smtp_save">Save SMTP settings</button>
+      <button class="btn btn-quiet" type="submit" name="action" value="smtp_test">Send test email</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Assistant: ServerShield{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='assistant.js') }}" defer></script>{% endblock %}
+{% block content %}
+<div class="ai-layout">
+  <section class="ai-shell" aria-labelledby="ai-title" data-ai data-ask-url="{{ url_for('assistant_ask') }}">
+    <div class="ai-head">
+      <h1 id="ai-title">Assistant</h1>
+      <button class="btn btn-quiet btn-small" type="button" data-ai-new hidden>New conversation</button>
+    </div>
+    <div class="ai-thread" data-ai-thread aria-live="polite">
+      <div class="ai-empty" data-ai-empty>
+        {% if setup_problem %}
+          <h2>Connect an AI model first</h2>
+          <p>{{ setup_problem }}</p>
+          <p><a class="btn" href="{{ url_for('settings') }}#ai">Open Settings</a></p>
+        {% else %}
+          <h2>Ask about your servers</h2>
+          <p>What a finding means, which fix to do first, or how to do it without locking yourself out.</p>
+          <div class="ai-suggest">
+            <button class="btn btn-quiet btn-small" type="button" data-ai-suggest>What should I fix first?</button>
+            <button class="btn btn-quiet btn-small" type="button" data-ai-suggest>How do I switch to SSH keys safely?</button>
+            <button class="btn btn-quiet btn-small" type="button" data-ai-suggest>Explain my grade in plain words</button>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+    <form class="ai-form" data-ai-form>
+      <label class="visually-hidden" for="ai-input">Your question</label>
+      <textarea id="ai-input" rows="2" placeholder="Ask a question" maxlength="6000" required{% if setup_problem %} disabled{% endif %}>{{ prefill }}</textarea>
+      <button class="btn" type="submit"{% if setup_problem %} disabled{% endif %}>Ask</button>
+    </form>
+  </section>
+
+  <aside class="ai-side" aria-label="Assistant settings">
+    <section class="panel">
+      <h2>Which server</h2>
+      {% if servers %}
+      <label class="visually-hidden" for="ai-server">Server</label>
+      <select id="ai-server" data-ai-server>
+        <option value="">None: general questions</option>
+        {% for s in servers %}<option value="{{ s.id }}"{% if s.id == chosen %} selected{% endif %}>{{ s.name }} (grade {{ s.grade }})</option>{% endfor %}
+      </select>
+      <p class="ai-privacy">The assistant reads that server's latest report: its findings and fixes, with IP addresses removed. Never its SSH keys, logins or token.</p>
+      {% else %}
+      <p class="sub">Connect a server and the assistant can answer questions about its report.</p>
+      {% endif %}
+    </section>
+    <section class="panel">
+      <h2>Model</h2>
+      <p class="sub">{{ provider_label }}{% if model %}: <span class="mono">{{ model }}</span>{% endif %}</p>
+      <a class="btn btn-quiet btn-small" href="{{ url_for('settings') }}#ai">Change in Settings</a>
+    </section>
+    <p class="ai-privacy">Answers come from an AI model and can be wrong. Check commands before you run them on a server.</p>
+  </aside>
+</div>
+{% endblock %}

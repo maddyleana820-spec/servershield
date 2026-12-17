@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Compare & Diff: ServerShield{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Compare, Drift Diff &amp; Fleet Tags</h1>
+    <p class="sub">Spot configuration drift between snapshots or servers, organize with tags, and accept fleet-wide risks.</p>
+  </div>
+  <div class="inline-actions">
+    {% if baseline_server %}<a class="btn btn-quiet btn-small" href="{{ url_for('diff_view', mode='servers', baseline='1') }}">Baseline drift ({{ baseline_server.name }})</a>{% endif %}
+    <a class="btn {{ '' if mode == 'snapshots' else 'btn-quiet' }} btn-small" href="{{ url_for('diff_view', mode='snapshots') }}">Snapshot diff</a>
+    <a class="btn {{ '' if mode == 'servers' else 'btn-quiet' }} btn-small" href="{{ url_for('diff_view', mode='servers') }}">Server-to-server diff</a>
+  </div>
+</div>
+
+{% if notice and notice.startswith("ignored-") %}
+<p class="form-note" role="status">Updated risk acceptance across {{ notice.split("-")[1] }} server(s).</p>
+{% endif %}
+
+{% if servers %}
+<section class="card mb-14" aria-labelledby="diff-picker-h">
+  <h2 id="diff-picker-h">{{ "Compare two snapshots of a server" if mode == "snapshots" else "Compare two servers side by side" }}</h2>
+  <form method="get" action="{{ url_for('diff_view') }}" class="inline-form">
+    <input type="hidden" name="mode" value="{{ mode }}">
+    {% if mode == "snapshots" %}
+    <label for="srv">Server</label>
+    <select id="srv" name="server_id">
+      {% for s in servers %}<option value="{{ s.id }}"{% if s.id == server_id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}
+    </select>
+    {% if history %}
+    <label for="lid">From</label>
+    <select id="lid" name="left_id">
+      {% for h in history %}<option value="{{ h.id }}"{% if h.id == left_id %} selected{% endif %}>#{{ h.id }} ({{ h.grade }} · {{ h.score }})</option>{% endfor %}
+    </select>
+    <label for="rid">To</label>
+    <select id="rid" name="right_id">
+      {% for h in history %}<option value="{{ h.id }}"{% if h.id == right_id %} selected{% endif %}>#{{ h.id }} ({{ h.grade }} · {{ h.score }})</option>{% endfor %}
+    </select>
+    {% endif %}
+    {% else %}
+    <label for="lsrv">Baseline server</label>
+    <select id="lsrv" name="left_server">
+      {% for s in servers %}<option value="{{ s.id }}"{% if s.id == left_server %} selected{% endif %}>{{ s.name }} ({{ s.grade }})</option>{% endfor %}
+    </select>
+    <label for="rsrv">Compare against</label>
+    <select id="rsrv" name="right_server">
+      {% for s in servers %}<option value="{{ s.id }}"{% if s.id == right_server %} selected{% endif %}>{{ s.name }} ({{ s.grade }})</option>{% endfor %}
+    </select>
+    {% endif %}
+    <button class="btn btn-small" type="submit">Compare</button>
+  </form>
+</section>
+
+{% if diff %}
+<div class="hub-grid">
+  <div class="card kpi k-blue"><div class="kpi-top"><span class="lbl">Score delta</span><span class="ki">{{ m.icon("diff") }}</span></div>
+    <div class="kpi-val">{{ "+" if diff.score_delta > 0 else "" }}{{ diff.score_delta }}</div>
+    <div class="kpi-sub">{{ diff.left_grade }} ({{ diff.left_score }}) → {{ diff.right_grade }} ({{ diff.right_score }})</div></div>
+  <div class="card kpi k-red"><div class="kpi-top"><span class="lbl">New / different issues</span><span class="ki">{{ m.icon("alert") }}</span></div>
+    <div class="kpi-val">{{ diff.added|length }}</div><div class="kpi-sub">{{ diff.ports_added|length }} new port exposure(s)</div></div>
+  <div class="card kpi k-green"><div class="kpi-top"><span class="lbl">Resolved issues</span><span class="ki">{{ m.icon("check") }}</span></div>
+    <div class="kpi-val">{{ diff.resolved|length }}</div><div class="kpi-sub">{{ diff.persisting|length }} shared findings</div></div>
+</div>
+
+<div class="hub-split">
+  <section class="card" aria-labelledby="added-h">
+    <h2 id="added-h">New in {{ diff.right_label }}</h2>
+    {% if diff.added %}
+    <ul class="diff-list">
+      {% for f in diff.added %}<li class="diff-item diff-added"><b>{{ f.title }}</b> <span class="badge b-red">{{ signal.get(f.severity, f.severity) }}</span></li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted">No new findings introduced.</p>{% endif %}
+    {% if diff.ports_added %}
+    <h3>Ports opened / changed</h3>
+    <ul class="diff-list">{% for p in diff.ports_added %}<li class="diff-item diff-added mono">{{ p.proto }}/{{ p.port }} ({{ p.reach }})</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="resolved-h">
+    <h2 id="resolved-h">Resolved vs {{ diff.left_label }}</h2>
+    {% if diff.resolved %}
+    <ul class="diff-list">
+      {% for f in diff.resolved %}<li class="diff-item diff-resolved"><b>{{ f.title }}</b> <span class="badge b-green">Fixed</span></li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted">No findings resolved between these two reports.</p>{% endif %}
+    {% if diff.ports_removed %}
+    <h3>Ports closed / restricted</h3>
+    <ul class="diff-list">{% for p in diff.ports_removed %}<li class="diff-item diff-resolved mono">{{ p.proto }}/{{ p.port }} ({{ p.reach }})</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+</div>
+{% else %}
+<section class="card"><p class="muted">Need at least two reports to calculate a diff.</p></section>
+{% endif %}
+{% endif %}
+
+<div class="hub-split">
+  <section class="card" aria-labelledby="tags-h">
+    <h2 id="tags-h">Server environment tags</h2>
+    {% if all_servers %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Server</th><th>Tags</th></tr></thead>
+        <tbody>
+          {% for s in all_servers %}
+          <tr>
+            <td><b>{{ s.name }}</b></td>
+            <td>
+              <form method="post" action="{{ url_for('set_server_tags', server_id=s.id) }}" class="inline-form">
+                <input type="hidden" name="next" value="{{ url_for('diff_view', mode=mode) }}">
+                <input name="tags" value="{{ s.tags|join(', ') }}" placeholder="prod, web" maxlength="100">
+                <button class="btn btn-quiet btn-small" type="submit">Save</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="muted">No servers yet.</p>{% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="bulk-h">
+    <h2 id="bulk-h">Fleet-wide policy suppression</h2>
+    <p class="sub">Accept a risk across an entire environment tag instead of one server at a time.</p>
+    {% if open_fids %}
+    <form method="post" action="{{ url_for('bulk_ignore_by_tag') }}" class="auth-form">
+      <div class="field"><label for="bt">Tag scope</label>
+        <select id="bt" name="tag">
+          <option value="">All servers</option>
+          {% for t in all_tags %}<option value="{{ t }}">#{{ t }}</option>{% endfor %}
+        </select></div>
+      <div class="field"><label for="bf">Finding to accept</label>
+        <select id="bf" name="finding_id">
+          {% for fid, title in open_fids %}<option value="{{ fid }}">{{ title }} ({{ fid }})</option>{% endfor %}
+        </select></div>
+      <button class="btn btn-small" type="submit">Apply across fleet</button>
+    </form>
+    {% else %}<p class="muted">No active findings to suppress right now.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Account: ServerShield{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='passkey.js') }}" defer></script>{% endblock %}
+{% block content %}
+<div class="settings-wrap">
+  <h1>Account</h1>
+  {% if notice == "profile" %}<p class="form-note" role="status">Saved.</p>{% endif %}
+  {% if notice == "password" %}<p class="form-note" role="status">Password changed. Other browsers are signed out.</p>{% endif %}
+  {% if notice == "totp_setup" %}<p class="form-note" role="status">Add the secret below to your authenticator app, then enter a 6-digit code to enable 2FA.</p>{% endif %}
+  {% if notice == "totp_on" %}<p class="form-note" role="status">Two-factor authentication is now enabled.</p>{% endif %}
+  {% if notice == "totp_off" %}<p class="form-note" role="status">Two-factor authentication was disabled.</p>{% endif %}
+  {% if notice == "passkey_added" %}<p class="form-note" role="status">Passkey registered on this account.</p>{% endif %}
+  {% if notice == "passkey_removed" %}<p class="form-note" role="status">Passkey removed.</p>{% endif %}
+
+  <section class="settings-card" aria-labelledby="profile-h">
+    <div class="ai-head-row">
+      <h2 id="profile-h">Profile</h2>
+      {% if is_site_admin %}<span class="badge b-blue">Admin</span>{% endif %}
+    </div>
+    {% if error and section == "profile" %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" class="ai-form-settings">
+      <input type="hidden" name="action" value="profile">
+      <div class="field-row">
+        <div><label for="name">Name</label><input id="name" name="name" value="{{ user.name }}" maxlength="60" autocomplete="name" required></div>
+        <div><label for="email">Email</label><input id="email" name="email" type="email" value="{{ user.email }}" autocomplete="username" required></div>
+      </div>
+      <div class="form-actions"><button class="btn" type="submit">Save</button></div>
+    </form>
+  </section>
+
+  <section class="settings-card" aria-labelledby="pw-h">
+    <h2 id="pw-h">Password</h2>
+    {% if error and section == "password" %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" class="ai-form-settings">
+      <input type="hidden" name="action" value="password">
+      <input type="email" name="email" value="{{ user.email }}" autocomplete="username" hidden>
+      <div class="field-row">
+        <div><label for="current_password">Current password</label><input id="current_password" name="current_password" type="password" autocomplete="current-password" required></div>
+        <div><label for="new_password">New password</label><input id="new_password" name="new_password" type="password" autocomplete="new-password" minlength="10" required data-pw-meter>
+          <div class="pw-meter" aria-hidden="true"><i></i></div></div>
+      </div>
+      <div class="form-actions"><button class="btn" type="submit">Change password</button></div>
+    </form>
+  </section>
+
+  <section class="settings-card" aria-labelledby="sess-h">
+    <h2 id="sess-h">Sign-ins</h2>
+    <p class="sub">Signed in {{ user.last_login_at|ago if user.last_login_at else "now" }}. Sign-ins last 12 hours.</p>
+    <form method="post" class="form-actions">
+      <input type="hidden" name="action" value="everywhere">
+      <button class="btn btn-quiet" type="submit">{{ m.icon("logout") }}Sign out everywhere</button>
+    </form>
+  </section>
+
+  <section class="settings-card" id="twofa" aria-labelledby="twofa-h">
+    <div class="ai-head-row">
+      <h2 id="twofa-h">Two-factor authentication (TOTP)</h2>
+      {% if user.totp_secret %}<span class="badge b-green">Enabled</span>{% else %}<span class="badge b-grey">Off</span>{% endif %}
+    </div>
+    {% if error and section == "twofa" %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    {% if user.totp_secret %}
+      <p class="sub">Your account requires a 6-digit authenticator code when signing in.</p>
+      <form method="post" class="ai-form-settings">
+        <input type="hidden" name="action" value="totp_disable">
+        <div class="field-row">
+          <div><label for="totp_pw">Your password</label><input id="totp_pw" name="password" type="password" autocomplete="current-password" required></div>
+          <div class="form-actions align-end"><button class="btn btn-quiet" type="submit">Disable 2FA</button></div>
+        </div>
+      </form>
+    {% elif pending_totp %}
+      <p class="sub">Add this secret key to your authenticator app (Google Authenticator, 1Password, Bitwarden, etc.):</p>
+      <div class="cmd"><code>Secret: {{ pending_totp }}
+URI:    {{ totp_uri }}</code></div>
+      <form method="post" class="ai-form-settings">
+        <input type="hidden" name="action" value="totp_enable">
+        <div class="field-row">
+          <div><label for="totp_code">6-digit code from app</label><input id="totp_code" name="totp_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></div>
+          <div class="form-actions align-end"><button class="btn" type="submit">Verify &amp; enable 2FA</button></div>
+        </div>
+      </form>
+    {% else %}
+      <p class="sub">Protect your dashboard with a 6-digit time-based code from any authenticator app.</p>
+      <form method="post" class="form-actions">
+        <input type="hidden" name="action" value="totp_setup">
+        <button class="btn btn-quiet" type="submit">Set up 2FA</button>
+      </form>
+    {% endif %}
+    <hr>
+    <h3>Passkeys (WebAuthn FIDO2)</h3>
+    <p class="sub">Sign in with Touch ID, Face ID, Windows Hello, or a hardware security key instead of a password.</p>
+    <p id="passkey-status" class="form-note" hidden role="status"></p>
+    {% if passkeys %}
+    <ul class="checks">
+      {% for pk in passkeys %}
+      <li class="check">
+        <span><strong>{{ pk.label }}</strong> · added {{ pk.created_at|ago }}</span>
+        <form method="post" action="{{ url_for('passkey_delete') }}">
+          <input type="hidden" name="passkey_id" value="{{ pk.id }}">
+          <button class="btn btn-quiet btn-small" type="submit">Remove</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <div class="field-row">
+      <div><label for="passkey-label">Device label</label><input id="passkey-label" placeholder="e.g. Laptop Touch ID" maxlength="50"></div>
+      <div class="form-actions align-end">
+        <button type="button" id="btn-add-passkey" class="btn btn-quiet"
+                data-begin-url="{{ url_for('passkey_register_begin') }}"
+                data-complete-url="{{ url_for('passkey_register_complete') }}">Register Passkey</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="settings-card" id="audit" aria-labelledby="audit-h">
+    <div class="ai-head-row">
+      <h2 id="audit-h">Recent security activity</h2>
+      <a class="btn btn-quiet btn-small" href="{{ url_for('account_audit_json') }}">Export JSON</a>
+    </div>
+    {% if audit_events %}
+    <ul class="checks">
+      {% for ev in audit_events %}
+      <li class="check"><span><strong>{{ ev.event }}</strong>{% if ev.detail %} · {{ ev.detail }}{% endif %}</span><span class="sub">{{ ev.created_at|ago }}{% if ev.ip %} · {{ ev.ip }}{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="sub">No account activity recorded yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="settings-card danger-zone" aria-labelledby="del-h">
+    <h2 id="del-h">Delete account</h2>
+    <p class="sub">Removes your account and your {{ servers_count }} server{{ "" if servers_count == 1 else "s" }}, with every report. This can't be undone.</p>
+    {% if error and section == "delete" %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" class="ai-form-settings">
+      <input type="hidden" name="action" value="delete">
+      <div class="field-row">
+        <div><label for="del_password">Your password</label><input id="del_password" name="password" type="password" autocomplete="current-password" required></div>
+        <div class="form-actions align-end"><button class="btn btn-danger" type="submit">Delete my account</button></div>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,19 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+*.secret
+*.log
+.env
+.env.*
+venv/
+.venv/
+.taste-skill/
+.gate/
+
+# local data folder (SERVERSHIELD_DB on Render free)
+data/
+*.secret
+*.setup

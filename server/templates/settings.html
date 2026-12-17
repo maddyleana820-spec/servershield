@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Settings: ServerShield{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='assistant.js') }}" defer></script>{% endblock %}
+{% block content %}
+<div class="settings-wrap">
+  <h1>Settings</h1>
+  <p class="sub">Customize monitoring thresholds, Simulation Lab defaults, cursor style, and your AI assistant.</p>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+  <section class="settings-card" id="appearance" aria-labelledby="cur-heading">
+    <h2 id="cur-heading">Hexagonal gradient &amp; cursor animation</h2>
+    <p class="sub">Choose how the hexagonal honeycomb gradient follows your pointer (saved in this browser; switches immediately).</p>
+    <div class="segmented" role="radiogroup" aria-label="Hex gradient animation style">
+      <label><input type="radio" name="cursor_model" value="lens" data-cursor-choice="lens" checked>Hexagonal Gradient (Classic)</label>
+      <label><input type="radio" name="cursor_model" value="crosshair" data-cursor-choice="crosshair">Hex Gradient (Vibrant)</label>
+      <label><input type="radio" name="cursor_model" value="halo" data-cursor-choice="halo">Wide Aurora Glow</label>
+      <label><input type="radio" name="cursor_model" value="system" data-cursor-choice="system">Calm Hex Grid</label>
+    </div>
+  </section>
+
+  <section class="settings-card" id="monitoring" aria-labelledby="mon-heading">
+    <h2 id="mon-heading">Monitoring &amp; alerts</h2>
+    <p class="sub">Defaults for your servers, outside checks, and alert thresholds.</p>
+    {% if notice == "prefs" %}<p class="form-note" role="status">Monitoring settings saved.</p>{% endif %}
+    <form method="post" action="{{ url_for('settings') }}" class="ai-form-settings">
+      <input type="hidden" name="action" value="preferences">
+      <div class="field-row">
+        <div>
+          <label for="stale_minutes">Quiet-agent threshold (minutes)</label>
+          <input id="stale_minutes" name="stale_minutes" type="number" min="15" max="1440" value="{{ prefs.stale_minutes }}" required>
+          <p class="field-hint">Alert when an agent stops reporting for this long (15–1440 min).</p>
+        </div>
+        <div>
+          <label for="auto_scan_hours">Automatic outside checks</label>
+          <select id="auto_scan_hours" name="auto_scan_hours">
+            {% for hours, label in auto_scan_choices %}
+            <option value="{{ hours }}"{% if prefs.auto_scan_hours == hours %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <p class="field-hint">How often reports trigger an automatic check from the internet.</p>
+        </div>
+      </div>
+      <div class="field-row">
+        <div>
+          <label for="disk_warn_percent">Disk warning threshold (%)</label>
+          <input id="disk_warn_percent" name="disk_warn_percent" type="number" min="50" max="95" value="{{ prefs.disk_warn_percent }}" required>
+          <p class="field-hint">Warn when disk usage reaches this percentage (50–95%).</p>
+        </div>
+        <div>
+          <label for="default_webhook">Default Discord / Slack webhook</label>
+          <input id="default_webhook" name="default_webhook" type="url" value="{{ prefs.default_webhook }}" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" spellcheck="false">
+          <p class="field-hint">Optional. Automatically attached to newly added servers.</p>
+        </div>
+      </div>
+      <div class="field-full">
+        <label for="extra_scan_ports">Extra ports to check from outside</label>
+        <input id="extra_scan_ports" name="extra_scan_ports" value="{{ prefs.extra_scan_ports_text }}" placeholder="e.g. 8080, 9090, 9100" autocomplete="off" spellcheck="false">
+        <p class="field-hint">Optional comma-separated ports (up to 20) added to every outside scan.</p>
+      </div>
+      <div class="form-actions">
+        <button class="btn" type="submit">Save monitoring settings</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="settings-card" id="simulation" aria-labelledby="sim-heading">
+    <h2 id="sim-heading">Simulation Lab defaults</h2>
+    <p class="sub">Pre-selected options when you open the Simulation Lab or run a quick simulation.</p>
+    {% if notice == "sim" %}<p class="form-note" role="status">Simulation defaults saved.</p>{% endif %}
+    <form method="post" action="{{ url_for('settings') }}" class="ai-form-settings">
+      <input type="hidden" name="action" value="sim_defaults">
+      <div class="field-row">
+        <div>
+          <label for="sim_horizon">Default time window</label>
+          <select id="sim_horizon" name="sim_horizon">
+            {% for val, label in horizons %}
+            <option value="{{ val }}"{% if prefs.sim_horizon == val %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="sim_passwords">Default password strength</label>
+          <select id="sim_passwords" name="sim_passwords">
+            {% for val, label in passwords %}
+            <option value="{{ val }}"{% if prefs.sim_passwords == val %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field-full">
+        <label for="sim_campaigns">Default simulation runs</label>
+        <select id="sim_campaigns" name="sim_campaigns">
+          {% for n in campaign_choices %}
+          <option value="{{ n }}"{% if prefs.sim_campaigns == n %} selected{% endif %}>{{ n }} simulated runs</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-actions">
+        <button class="btn" type="submit">Save simulation defaults</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="settings-card" id="ai" aria-labelledby="ai-heading">
+    <div class="ai-head-row">
+      <h2 id="ai-heading">AI assistant</h2>
+      {% if config.api_key %}<span class="key-status key-on">Key saved {{ key_label }}</span>
+      {% else %}<span class="key-status key-off">No key yet</span>{% endif %}
+    </div>
+    <p class="sub">Your key is stored on this dashboard and is never shown again or sent to your browser.
+      Questions go from the dashboard straight to the provider you choose, with your servers' IP addresses removed.</p>
+
+    {% if notice == "saved" %}<p class="form-note" role="status">Saved.</p>{% endif %}
+    {% if notice == "tested" %}<p class="form-note" role="status">Saved and tested: the provider answered.</p>{% endif %}
+    {% if notice == "removed" %}<p class="form-note" role="status">The API key was removed.</p>{% endif %}
+
+    <form method="post" action="{{ url_for('settings') }}" class="ai-form-settings">
+      <div class="field-row">
+        <div>
+          <label for="provider">Provider</label>
+          <select id="provider" name="provider" data-provider-select>
+            {% for key, p in providers.items() %}
+            <option value="{{ key }}" data-default-model="{{ p[2] }}"{% if config.provider == key %} selected{% endif %}>{{ p[0] }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="model">Model</label>
+          <input id="model" name="model" value="{{ config.model or '' }}" autocomplete="off" spellcheck="false"
+                 placeholder="{{ providers[config.provider][2] if config.provider in providers and providers[config.provider][2] else 'The model name from your provider' }}" data-model-input>
+          <p class="field-hint">Leave it empty to use the provider's default, where there is one.</p>
+        </div>
+      </div>
+      <div class="field-full" data-base-url{% if config.provider != "custom" %} hidden{% endif %}>
+        <label for="base_url">API address</label>
+        <input id="base_url" name="base_url" type="url" value="{{ config.base_url or '' }}" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false">
+        <p class="field-hint">Any API that speaks the OpenAI chat-completions format. Use https://, or http://localhost for a model on this machine.</p>
+      </div>
+      <div class="field-full">
+        <label for="api_key">API key</label>
+        <input id="api_key" name="api_key" type="password" autocomplete="off" spellcheck="false"
+               placeholder="{{ 'Leave empty to keep the saved key' if config.api_key else 'Paste your API key' }}">
+      </div>
+      <div class="form-actions">
+        <button class="btn" type="submit" name="action" value="test">Save and test</button>
+        <button class="btn btn-quiet" type="submit" name="action" value="save">Save</button>
+      </div>
+    </form>
+    {% if config.api_key %}
+    <form method="post" action="{{ url_for('settings') }}" class="form-actions">
+      <input type="hidden" name="action" value="remove_key">
+      <button class="btn btn-quiet btn-small" type="submit">Remove the API key</button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

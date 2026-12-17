@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Surface & DNS: ServerShield{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Domain DNS, Email Security &amp; Attack Surface</h1>
+    <p class="sub">Check SPF, DMARC and DKIM (graded, not just present), CAA, MX, <code>security.txt</code>, and Certificate Transparency subdomains for every domain.</p>
+  </div>
+</div>
+
+{% if notice == "audited" %}<p class="form-note" role="status">Domain surface audit updated.</p>{% endif %}
+{% if error == "bad_domain" %}<p class="form-error" role="alert">Enter a valid domain name such as <code>example.com</code>.</p>{% endif %}
+
+{% if servers %}
+<section class="card mb-14" aria-labelledby="run-dns-h">
+  <h2 id="run-dns-h">Run domain &amp; email surface audit</h2>
+  <form method="post" action="{{ url_for('surface_scan') }}" class="inline-form">
+    <label for="dsrv">Server</label>
+    <select id="dsrv" name="server_id">
+      {% for s in servers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+    </select>
+    <label for="dom">Domain</label>
+    <input id="dom" name="domain" placeholder="example.com" maxlength="200" required>
+    <button class="btn btn-small" type="submit">{{ m.icon("globe") }}Audit domain</button>
+  </form>
+</section>
+
+<div class="hub-split">
+  {% for s in servers %}
+  <section class="card" aria-labelledby="surf-{{ s.id }}">
+    <div class="card-head">
+      <h2 id="surf-{{ s.id }}">{{ s.name }}</h2>
+      <span class="spacer"></span>
+      {% if s.audit %}<span class="badge {{ 'b-green' if s.audit.score >= 80 else ('b-amber' if s.audit.score >= 50 else 'b-red') }}">Surface {{ s.audit.score }}/100</span>{% endif %}
+    </div>
+    <p class="small muted">Domain: <span class="mono">{{ s.domain or "Not configured" }}</span></p>
+    {% if s.audit %}
+    <div class="table-wrap">
+      <table>
+        <tbody>
+          {% set lv = {"good": ("b-green", "Good"), "weak": ("b-amber", "Weak"), "bad": ("b-red", "Unsafe"), "missing": ("b-red", "Missing"), "unknown": ("b-grey", "Not found")} %}
+          {% for key, label in [("spf", "SPF"), ("dmarc", "DMARC"), ("dkim", "DKIM")] %}
+          {% set item = s.audit.get(key) %}
+          {% if item %}
+          {% set level = item.level or ("good" if item.ok else "missing") %}
+          <tr><td><b>{{ label }}</b></td><td><span class="badge {{ lv[level][0] }}">{{ lv[level][1] }}</span>
+            {% if key == "dkim" and item.selectors %}<span class="small mono">selector{{ "s" if item.selectors|length > 1 }}: {{ item.selectors|join(", ") }}</span>{% elif item.record %}<span class="small mono">{{ item.record }}</span>{% endif %}
+            {% if item.note %}<br><span class="small muted">{{ item.note }}</span>{% endif %}</td></tr>
+          {% elif key == "dkim" %}
+          <tr><td><b>DKIM</b></td><td><span class="badge b-grey">Not checked</span> <span class="small muted">Run the check again to look for DKIM keys.</span></td></tr>
+          {% endif %}
+          {% endfor %}
+          <tr><td><b>CAA</b></td><td>{% if s.audit.caa.ok %}<span class="badge b-green">{{ s.audit.caa.records|length }} record(s)</span>{% else %}<span class="badge b-amber">None</span>{% endif %}</td></tr>
+          <tr><td><b>DNSSEC</b></td><td>{% if s.audit.dnssec and s.audit.dnssec.ok %}<span class="badge b-green">Signed</span>{% else %}<span class="badge b-amber">Unsigned / No DS</span>{% endif %}</td></tr>
+          <tr><td><b>MTA-STS</b></td><td>{% if s.audit.mta_sts and s.audit.mta_sts.ok %}<span class="badge b-green">Present</span>{% else %}<span class="badge b-grey">Missing</span>{% endif %}</td></tr>
+          <tr><td><b>BIMI</b></td><td>{% if s.audit.bimi and s.audit.bimi.ok %}<span class="badge b-green">Present</span>{% else %}<span class="badge b-grey">Missing</span>{% endif %}</td></tr>
+          <tr><td><b>Origin IP</b></td><td>{% if s.audit.origin_leak and s.audit.origin_leak.leaked %}<span class="badge b-red">{{ s.audit.origin_leak.detail }}</span>{% elif s.audit.origin_leak and s.audit.origin_leak.checked %}<span class="badge b-green">Proxied / Protected</span>{% else %}<span class="badge b-grey">Unknown</span>{% endif %}</td></tr>
+          <tr><td><b>security.txt</b></td><td>{% if s.audit.security_txt.present %}<span class="badge b-green">{{ s.audit.security_txt.path }}</span>{% else %}<span class="badge b-grey">Not found</span>{% endif %}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    {% if s.audit.subdomains %}
+    <h3>Discovered CT Subdomains ({{ s.audit.subdomains|length }})</h3>
+    <div class="sub-list">{% for sub in s.audit.subdomains %}<span class="chip mono">{{ sub }}</span>{% endfor %}</div>
+    {% endif %}
+    {% else %}
+    <p class="muted">No domain audit run yet. Enter the domain above to check SPF, DMARC, CAA, and subdomains.</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<section class="card"><div class="empty">{{ m.icon("globe") }}<b>No servers yet</b><p>Add a server first to bind and audit its domain surface.</p></div></section>
+{% endif %}
+{% endblock %}

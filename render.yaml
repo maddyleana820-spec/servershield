@@ -1,0 +1,36 @@
+# One-click hosting on Render: New > Blueprint > pick this repository.
+# Read DEPLOY.md ("Host it on Render") first. Two values are generated for you on first deploy:
+#   SETUP_CODE              needed once, to create the first (admin) account at /signup
+#   SERVERSHIELD_VAULT_KEY  encrypts stored secrets (AI key, SMTP password); never change it afterwards
+services:
+  - type: web
+    name: servershield
+    runtime: python
+    plan: free                       # free: sleeps when idle and loses data on restart (see DEPLOY.md)
+    region: singapore                # closest Render region to India
+    buildCommand: pip install -r server/requirements.txt
+    startCommand: cd server && gunicorn app:app -c gunicorn.conf.py
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: TRUST_PROXY             # Render's HTTPS proxy is the only way in: real visitor IPs, secure cookies
+        value: "1"
+      - key: PUBLIC_DEMO             # "Explore the live demo" button and /demo for judges and visitors
+        value: "1"
+      - key: SETUP_CODE
+        generateValue: true
+      - key: SERVERSHIELD_VAULT_KEY
+        generateValue: true
+      - key: SERVERSHIELD_DB
+        value: /opt/render/project/src/data/servershield.db
+      - key: OUTSIDE_SKIP_PORTS      # Render blocks outgoing 25 (all plans) and 465/587 (free): don't report them
+        value: "25,465,587"
+    # To keep accounts, servers and reports across restarts, switch to a paid plan with a disk:
+    #   plan: starter
+    #   disk:
+    #     name: servershield-data
+    #     mountPath: /var/data
+    #     sizeGB: 1
+    # and set SERVERSHIELD_DB to /var/data/servershield.db

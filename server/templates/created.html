@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Connect {{ name }}: ServerShield{% endblock %}
+{% block content %}
+{% set url = dashboard_url %}
+<section class="install">
+  {% if rotated %}
+  <h1>New token for {{ name }}</h1>
+  <p class="sub">The old token has stopped working. Put the new one on the server with step 3; the agent and its cron job
+    can stay as they are.</p>
+  {% else %}
+  <h1>Connect {{ name }}</h1>
+  <p class="sub">Run these five steps on the server (Ubuntu or Debian). They take about a minute.</p>
+  {% endif %}
+  <p class="install-status" data-status-url="{{ url_for('server_status', server_id=server_id) }}" data-report-url="{{ url_for('server_report', server_id=server_id) }}" data-after-report="{{ after_report or 0 }}" role="status">
+    <span class="spinner" aria-hidden="true"></span><span class="status-text">Waiting for {% if rotated %}a report with the new token{% else %}the first report{% endif %} from {{ name }}. This updates by itself.</span>
+  </p>
+  <p class="once"><strong>Copy the token now.</strong> It's shown only once: ServerShield keeps only a scrambled copy (a hash), so nobody can read it back later, including you.</p>
+  <div class="share-url"><code id="agent-token">{{ token }}</code><button type="button" class="copy" data-copy="agent-token">Copy</button></div>
+
+  <ol class="steps-install">
+    <li>
+      <h2>Download the agent</h2>
+      <p>A single Python file. It only uses Python's built-in libraries.</p>
+      {{ m.commands(["sudo mkdir -p /opt/servershield",
+                     "sudo curl -fsSL " ~ url ~ "/agent/servershield_agent.py -o /opt/servershield/servershield_agent.py"], "step-1") }}
+      {% if agent_sha256 %}
+      <p>Check that it arrived unchanged. This should print <strong>OK</strong>:</p>
+      {{ m.commands(["echo '" ~ agent_sha256 ~ "  /opt/servershield/servershield_agent.py' | sha256sum -c"], "step-1b") }}
+      {% endif %}
+    </li>
+    <li>
+      <h2>Read it before you run it</h2>
+      <p>It's good practice with any script you give root access to. Press q to quit.</p>
+      {{ m.commands(["less /opt/servershield/servershield_agent.py"], "step-2") }}
+    </li>
+    <li>
+      <h2>Save this server's token</h2>
+      <p>The agent asks for the token and saves it in a file only root can read. You paste it at the prompt, so it
+        never lands in your shell history or on the agent's command line.</p>
+      {{ m.commands(["sudo python3 /opt/servershield/servershield_agent.py --setup " ~ url], "step-3") }}
+      <details class="manual-setup">
+        <summary>Or write the file yourself</summary>
+        <p>Open it with <code>sudo nano /etc/servershield.env</code>, paste these two lines, save, then run
+          <code>sudo chmod 600 /etc/servershield.env</code>.</p>
+        <pre class="code-block" id="env-lines">SERVERSHIELD_SERVER={{ url }}
+SERVERSHIELD_TOKEN={{ token }}</pre>
+      </details>
+    </li>
+    <li>
+      <h2>Run the first check</h2>
+      <p>You should see your score in a few seconds.</p>
+      {{ m.commands(["sudo python3 /opt/servershield/servershield_agent.py"], "step-4") }}
+    </li>
+    <li>
+      <h2>Check again every 15 minutes</h2>
+      <p>This keeps your grade and the attack count up to date.</p>
+      {{ m.commands(["echo '*/15 * * * * root /usr/bin/python3 /opt/servershield/servershield_agent.py --quiet' | sudo tee /etc/cron.d/servershield >/dev/null"], "step-5") }}
+    </li>
+  </ol>
+
+  <ul class="promises-inline">
+    <li>The agent only reads. It never changes your server and never accepts commands.</li>
+    <li>To remove it later: <code>sudo rm -r /opt/servershield /etc/servershield.env /etc/cron.d/servershield</code></li>
+  </ul>
+  <a class="btn" href="{{ url_for('server_report', server_id=server_id) }}">Open {{ name }}'s report</a>
+</section>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Read-only demo: ServerShield{% endblock %}
+{% block content %}
+<section class="lost">
+  <h1>That's switched off in the demo</h1>
+  <p>{{ message }}</p>
+  <p><a href="{{ url_for('servers') }}">Back to the sample servers</a> · <a href="{{ url_for('lab') }}">Run an attack simulation</a></p>
+</section>
+{% endblock %}

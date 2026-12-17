@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% set pct = (result.p_serious * 100)|round|int %}
+{% set pct_disp = "<1" if (result.p_serious > 0 and pct == 0) else pct %}
+{% set ctrl_pct = (result.p_control * 100)|round|int %}
+{% set ctrl_disp = "<1" if (result.p_control > 0 and ctrl_pct == 0) else ctrl_pct %}
+{% block title %}Simulated attacks: {{ title }}: ServerShield{% endblock %}
+{% block meta %}
+  <meta name="description" content="ServerShield simulated {{ result.campaigns|num }} × {{ result.horizon_label }} of attacks on {{ title }}: a serious break-in in {{ pct_disp }}% of them.">
+  <meta property="og:title" content="{{ title }}: broken into in {{ pct_disp }}% of simulated attacks | ServerShield">
+  <meta property="og:description" content="How attackers got in, what they took, and which fix lowers the risk most.">
+{% endblock %}
+{% block body_class %}page-sim{% endblock %}
+{% macro plan_detail(point) -%}
+{% set p_c = (point.p_control * 100)|round|int %}
+<span class="plan-detail">Full control in {{ "<1" if (point.p_control > 0 and p_c == 0) else p_c }}%{% if point.median_hours is not none %}, the first break-in typically after {{ (point.median_hours * 3600)|duration }}{% else %}, no break-in{% endif %}</span>
+{%- endmacro %}
+{% block main %}
+<section class="sim-hero">
+  <div class="wrap">
+    <p class="crumbs">{% if stored %}<a href="{{ url_for('lab') }}">Simulation Lab</a>{% else %}<a href="{{ url_for('landing') }}">ServerShield</a>{% endif %}</p>
+    <div class="sim-head">
+      {{ m.grade_card(inputs.grade, inputs.score, "Grade today") }}
+      <div class="sim-head-body">
+        <h1>{{ title }}</h1>
+        <p class="sim-source">{{ source_label }}{% if run %}, simulated {{ run.created_at|ago }}{% endif %}</p>
+        <ul class="chips chips-dark" aria-label="Simulation settings">
+          <li class="chip">{{ result.campaigns|num }} simulated runs of {{ result.horizon_label }}</li>
+          <li class="chip">Assumes {{ result.passwords_label }}</li>
+          {% if result.measured_ssh %}<li class="chip">Uses the attack timing measured on this server</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+
+    <div class="headline-risk">
+      <p class="risk-number"><span data-count="{{ pct }}">{{ pct_disp }}</span><span class="risk-unit">%</span></p>
+      <div class="risk-words">
+        {% if result.attacks == 0 %}
+          <p class="risk-sentence">None of the {{ result.campaigns|num }} simulated runs of {{ result.horizon_label }} found a way in.</p>
+          <p>This server has none of the problems the simulation knows how to attack. That isn't a guarantee: the model only covers what ServerShield checks.</p>
+        {% else %}
+          <p class="risk-sentence">of {{ result.campaigns|num }} simulated runs of {{ result.horizon_label }} ended with a serious break-in.</p>
+          <p>Attackers seized full root control in <strong>{{ ctrl_disp }}%</strong> of runs.{% if result.median_hours is not none %} First breach hits in a median of <strong>{{ (result.median_hours * 3600)|duration }}</strong> — patch top choke points now.{% endif %}</p>
+        {% endif %}
+        {% if parent %}
+        <p class="before-after">Before the fix plan: <strong>{{ (parent.result.p_serious * 100)|round|int }}%</strong>, grade {{ parent.grade }}. After: <strong>{{ pct_disp }}%</strong>, grade {{ inputs.grade }}. <a href="{{ url_for('lab_report', sim_id=parent.id) }}">See the simulation before the fixes</a></p>
+        {% endif %}
+        {% if result.signs %}
+        <p class="signs-note">This server also shows signs of a possible break-in that already happened. If you didn't make those changes, the attacker may already be in, whatever this simulation says.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="sim-actions">
+      {% if stored %}
+        <form method="post" action="{{ url_for('lab_again', sim_id=run.id) }}" data-busy="Running it again"><button class="btn" type="submit">Run it again</button></form>
+        {% if result.plan and result.plan.steps %}
+        <form method="post" action="{{ url_for('lab_fixed', sim_id=run.id) }}" data-busy="Simulating the fixed server"><button class="btn btn-light" type="submit">Simulate it after the fix plan</button></form>
+        {% endif %}
+        <a class="btn btn-light" href="{{ url_for('lab_markdown', sim_id=run.id) }}">Download the report</a>
+        <button class="btn btn-light" type="button" data-print>Save as PDF</button>
+      {% else %}
+        <a class="btn" href="{{ url_for('try_simulation', preset=preset, seed=next_seed) }}">Run it again</a>
+        <a class="btn btn-light" href="{{ url_for('servers') }}">Simulate my own server</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="wrap sim-body">
+  {% if result.attacks %}
+  <section class="sim-section" aria-labelledby="curve-heading">
+    <h2 id="curve-heading">How the risk grows over time</h2>
+    <figure class="chart-figure risk-figure">
+      <svg class="chart risk-chart" viewBox="0 0 {{ curve.width }} {{ curve.height }}" role="img"
+           aria-label="Serious break-ins rise to {{ curve.end_label }} of runs by the end of {{ result.horizon_label }}">
+        {% for t in curve.yticks %}<line class="grid" x1="{{ curve.left }}" x2="{{ curve.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/><text x="{{ curve.left - 8 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>{% endfor %}
+        {% for t in curve.xticks %}<text x="{{ t.x }}" y="{{ curve.base + 20 }}" text-anchor="middle">{{ t.label }}</text>{% endfor %}
+        <path class="area" d="{{ curve.area }}"/>
+        <path class="line draw" d="{{ curve.line }}" pathLength="1"/>
+        <path class="line line-ctrl draw" d="{{ curve.control_line }}" pathLength="1"/>
+        <line class="axis" x1="{{ curve.left }}" x2="{{ curve.right }}" y1="{{ curve.base }}" y2="{{ curve.base }}"/>
+        <text class="end-label" x="{{ curve.end_x }}" y="{{ curve.end_y + 4 }}">{{ curve.end_label }}</text>
+        <text class="end-label end-label-ctrl" x="{{ curve.end_x }}" y="{{ curve.ctrl_end_y + 4 }}">{{ curve.ctrl_end_label }}</text>
+        {% for h in curve.hits %}<rect class="hit" x="{{ h.x }}" y="{{ curve.top }}" width="{{ h.w }}" height="{{ curve.base - curve.top }}" data-tip-value="{{ h.value }}" data-tip-label="{{ h.label }}"/>{% endfor %}
+      </svg>
+      <details class="table-view">
+        <summary>Show as a table</summary>
+        <table><thead><tr><th scope="col">After</th><th scope="col">Runs with a serious break-in</th><th scope="col">Full control</th></tr></thead>
+          <tbody>{% for row in curve.table %}<tr><td>{{ row.when }}</td><td class="num">{{ row.share }}</td><td class="num">{{ row.control }}</td></tr>{% endfor %}</tbody></table>
+      </details>
+    </figure>
+  </section>
+
+  {% if attack_graph %}
+  <section class="sim-section" aria-labelledby="graph-heading">
+    <h2 id="graph-heading">Attack Path Graph &amp; Choke Points</h2>
+    <p class="sub">How exposed entry points chain into pivots and impact{% if choke_points %}, and which single fix cuts the most risk{% endif %}.</p>
+    <figure class="chart-figure attack-graph-wrap">
+      <svg class="attack-graph-svg" viewBox="0 0 {{ attack_graph.width }} {{ attack_graph.height }}" role="img" aria-label="Kill-chain attack path diagram">
+        {% for hd in attack_graph.headers %}
+        <text class="ag-hdr" x="{{ hd.x }}" y="14" text-anchor="middle">{{ hd.label }}</text>
+        {% endfor %}
+        {% for edge in attack_graph.edges %}
+        <path class="ag-edge{% if edge.hot %} ag-hot{% endif %}" d="{{ edge.d }}"/>
+        {% endfor %}
+        {% for node in attack_graph.nodes %}
+        <g class="ag-node ag-{{ node.severity }}">
+          <title>{{ node.full_label }}</title>
+          <rect x="{{ node.x }}" y="{{ node.y }}" width="{{ node.w }}" height="{{ node.h }}" rx="10"/>
+          <text class="ag-lbl" x="{{ node.x + 10 }}" y="{{ node.y + 18 }}">{{ node.label }}</text>
+          <text class="ag-sub" x="{{ node.x + 10 }}" y="{{ node.y + 34 }}">{{ node.sub }}</text>
+        </g>
+        {% endfor %}
+      </svg>
+    </figure>
+    {% if choke_points %}
+    <ul class="chips" aria-label="Top choke-point fixes">
+      {% for cp in choke_points %}
+      <li class="chip chip-bad">Choke point: <strong>{{ cp.name }}</strong> (removes -{{ (cp.drop * 100)|round|int }}% risk)</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <div class="sim-columns">
+    <section class="sim-section" aria-labelledby="entry-heading">
+      <h2 id="entry-heading">How they got in first</h2>
+      <ul class="share-bars">
+        {% for e in entry_bars %}
+        <li>
+          <span class="share-label">{{ e.name }}</span>
+          <span class="share-value num">{{ (e.share * 100)|round|int }}%</span>
+          <svg class="share-bar" viewBox="0 0 {{ e.bar.width }} {{ e.bar.height }}" aria-hidden="true" focusable="false"><path class="track" d="{{ e.bar.track }}"/>{% if e.bar.value %}<path class="value grow-x" d="{{ e.bar.value }}"/>{% endif %}</svg>
+        </li>
+        {% else %}
+        <li class="sub">No way in was found.</li>
+        {% endfor %}
+      </ul>
+    </section>
+    <section class="sim-section" aria-labelledby="outcome-heading">
+      <h2 id="outcome-heading">What attackers ended up with</h2>
+      <ul class="share-bars">
+        {% for o in outcome_bars %}
+        <li class="outcome-{{ o.key }}">
+          <span class="share-label">{{ o.label }}</span>
+          <span class="share-value num">{{ (o.share * 100)|round|int }}%</span>
+          <svg class="share-bar" viewBox="0 0 {{ o.bar.width }} {{ o.bar.height }}" aria-hidden="true" focusable="false"><path class="track" d="{{ o.bar.track }}"/>{% if o.bar.value %}<path class="value grow-x" d="{{ o.bar.value }}"/>{% endif %}</svg>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+  {% endif %}
+
+  <section class="sim-section" aria-labelledby="story-heading">
+    <div class="section-head">
+      <h2 id="story-heading">One simulated {{ "week" if result.horizon == "7d" else "day" if result.horizon == "24h" else "month" }}, step by step</h2>
+      <button class="btn btn-quiet btn-small" type="button" data-replay="story">Play it again</button>
+    </div>
+    <p class="sub">One typical run, from the moment the server goes online.</p>
+    <ol class="story" id="story">
+      {% for e in result.example %}
+      <li class="story-step kind-{{ e.kind }}">
+        <span class="story-time num">{% if e.t < 1 %}{{ (e.t * 60)|round|int }} min{% elif e.t < 48 %}{{ e.t|round(1) }} h{% else %}Day {{ (e.t / 24)|round(1) }}{% endif %}</span>
+        <span class="story-text">{{ e.text }}</span>
+        <span class="story-kind">{% if e.kind == "breach" %}Broken into{% elif e.kind == "blocked" %}Blocked{% elif e.kind == "leak" %}Leaked{% else %}Found{% endif %}</span>
+      </li>
+      {% else %}
+      <li class="story-step kind-blocked"><span class="story-time num">-</span><span class="story-text">Nothing happened that this simulation models.</span><span class="story-kind">Quiet</span></li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  {% if result.plan and result.plan.steps %}
+  <section class="sim-section" aria-labelledby="plan-heading">
+    <h2 id="plan-heading">Fix these, in this order</h2>
+    <p class="sub">Each step fixes one more problem. The bar is the risk that's left.</p>
+    <ol class="plan">
+      <li class="plan-step plan-start">
+        <span class="plan-name">As it is today{{ plan_detail(result.plan.start) }}</span>
+        <span class="share-value num">{{ (result.plan.start.p_serious * 100)|round|int }}%</span>
+        <svg class="share-bar" viewBox="0 0 {{ start_bar.width }} {{ start_bar.height }}" aria-hidden="true" focusable="false"><path class="track" d="{{ start_bar.track }}"/>{% if start_bar.value %}<path class="value grow-x" d="{{ start_bar.value }}"/>{% endif %}</svg>
+      </li>
+      {% for step in plan_bars %}
+      <li class="plan-step">
+        <span class="plan-name">Fix: {% if step.id in learnable %}<a href="{{ url_for('learn_item', fid=step.id) }}">{{ step.name }}</a>{% else %}{{ step.name }}{% endif %}{% if step.minutes %} <span class="plan-minutes">about {{ step.minutes }} min</span>{% endif %}{{ plan_detail(step) }}</span>
+        <span class="share-value num">{{ (step.p_serious * 100)|round|int }}%</span>
+        <svg class="share-bar" viewBox="0 0 {{ step.bar.width }} {{ step.bar.height }}" aria-hidden="true" focusable="false"><path class="track" d="{{ step.bar.track }}"/>{% if step.bar.value %}<path class="value grow-x" d="{{ step.bar.value }}"/>{% endif %}</svg>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  {% if findings %}
+  <section class="sim-section" aria-labelledby="problems-heading">
+    <h2 id="problems-heading">The problems on this server</h2>
+    <p class="sub">{% if switch_labels %} Built with: {{ switch_labels|join(", ")|lower }}.{% endif %}</p>
+    <ul class="explained">
+      {% for f in findings %}
+      <li class="explained-item sev-{{ f.severity }}">
+        <span class="signal">{{ m.signal_icon(f.severity) }}{{ signal[f.severity] }}</span>
+        <div>
+          <h3>{{ f.title }}</h3>
+          {% if f.explain %}
+          <p>{{ f.explain.what }}</p>
+          <ul class="harm">{% for h in f.explain.harm %}<li>{{ h }}</li>{% endfor %}</ul>
+          {% if f.explain.id in learnable %}<a href="{{ url_for('learn_item', fid=f.explain.id) }}">How to fix it</a>{% endif %}
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="sim-section method" aria-labelledby="method-heading">
+    <h2 id="method-heading">How this simulation works</h2>
+    <p>This is a model, not a prediction. For each problem, it assumes how soon automated attackers usually find it and how often their attack works, then plays out {{ result.campaigns|num }} separate runs of {{ result.horizon_label }} with random timing. One leak can lead to another: a leaked password opens an exposed database, for example. Problems that only leak details count as leaks, not break-ins.</p>
+    {% if result.assumptions %}
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th scope="col">Problem</th><th scope="col">Bots usually find it after</th><th scope="col">Chance the attack works</th><th scope="col">What they get</th></tr></thead>
+        <tbody>{% for a in result.assumptions %}<tr><td>{{ a.name }}</td><td>{{ a.find }}</td><td>{{ a.chance }}</td><td>{{ a.gives }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% endif %}
+    <p class="sub">Password guessing depends on the password: this run assumes {{ result.passwords_label }}. Without fail2ban, bots guess about five times faster. Simulation number {{ result.seed }}: running it again uses new random timing.</p>
+  </section>
+</div>
+{% endblock %}

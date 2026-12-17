@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Every check explained: ServerShield{% endblock %}
+{% block meta %}
+  <meta name="description" content="The {{ total }} security problems ServerShield looks for on a Linux server: what each one is, what it lets attackers do, and how to fix it.">
+  <meta property="og:title" content="All {{ total }} Linux Security Checks Explained | ServerShield">
+  <meta property="og:description" content="Plain-English guide to every Linux, SSH, firewall, Docker, TLS, header, and permission check in ServerShield with copyable fix commands.">
+{% endblock %}
+{% block body_class %}page-learn{% endblock %}
+{% block main %}
+<section class="learn-hero">
+  <div class="wrap">
+    <h1>Every check, explained</h1>
+    <p class="lede">The {{ total }} problems ServerShield looks for, in plain English: what each one is, what it lets attackers do, and how long the fix takes.</p>
+    <nav class="jump" aria-label="Categories">
+      {% for category, items in library %}<a href="#{{ category|lower|replace(' ', '-') }}">{{ category }} <span class="num">{{ items|length }}</span></a>{% endfor %}
+    </nav>
+  </div>
+</section>
+<div class="wrap learn">
+  {% for category, items in library %}
+  <section class="learn-group" id="{{ category|lower|replace(' ', '-') }}" aria-labelledby="h-{{ loop.index }}">
+    <h2 id="h-{{ loop.index }}">{{ category }}</h2>
+    <ul class="learn-list">
+      {% for e in items %}
+      <li>
+        <a class="learn-card" href="{{ url_for('learn_item', fid=e.id) }}">
+          <span class="learn-name">{{ e.name }}</span>
+          <span class="learn-what">{{ e.what }}</span>
+          <span class="learn-meta">Fix in about {{ e.minutes }} minute{{ "s" if e.minutes != 1 }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Playbooks: ServerShield{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Fix scripts</h1>
+    <p class="sub">A <code>remediate.sh</code> that applies only well-known, safe fixes. It checks everything before changing anything (tools present, an SSH key that works, so you can't lock yourself out), saves every file it may change, stops at the first error, and <code>--rollback</code> puts it all back. Everything else is listed as steps to do yourself.</p>
+  </div>
+  {% if selected %}
+  <div class="inline-actions">
+    <a class="btn btn-quiet" href="{{ url_for('download_playbook', server_id=selected.id, dry_run=1) }}">Download dry-run script</a>
+    <a class="btn" href="{{ url_for('download_playbook', server_id=selected.id) }}">{{ m.icon("terminal") }}Download remediate.sh</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if servers %}
+<section class="card mb-14">
+  <form method="get" action="{{ url_for('playbooks_hub') }}" class="inline-form">
+    <label for="psrv">Target server</label>
+    <select id="psrv" name="server_id">
+      {% for s in servers %}<option value="{{ s.id }}"{% if selected and s.id == selected.id %} selected{% endif %}>{{ s.name }} ({{ s.grade }} · {{ s.score }}/100)</option>{% endfor %}
+    </select>
+    <button class="btn btn-small" type="submit">Load playbook</button>
+  </form>
+</section>
+
+{% if selected %}
+<div class="hub-grid">
+  <div class="card kpi k-blue"><div class="kpi-top"><span class="lbl">Automated steps</span><span class="ki">{{ m.icon("terminal") }}</span></div>
+    <div class="kpi-val">{{ fixable_count }}</div><div class="kpi-sub">Run by the script ({{ manual_count }} to do by hand)</div></div>
+  <div class="card kpi k-green"><div class="kpi-top"><span class="lbl">Lockout guard</span><span class="ki">{{ m.icon("shield") }}</span></div>
+    <div class="kpi-val">Active</div><div class="kpi-sub">Needs a working SSH key; opens port {{ plan.ssh_port }} before the firewall</div></div>
+  <div class="card kpi k-amber"><div class="kpi-top"><span class="lbl">Backups</span><span class="ki">{{ m.icon("lock") }}</span></div>
+    <div class="kpi-val">Auto</div><div class="kpi-sub">/var/backups/servershield-*</div></div>
+</div>
+
+<section class="card" aria-labelledby="pb-code-h">
+  <div class="card-head">
+    <h2 id="pb-code-h">Script preview for {{ selected.name }}</h2>
+    <span class="spacer"></span>
+    <span class="small muted">Look first: <code>bash remediate.sh --dry-run</code> · apply: <code>sudo bash remediate.sh</code> · undo: <code>sudo bash remediate.sh --rollback /var/backups/servershield-…</code></span>
+  </div>
+  <div class="cmd code-scroll">
+    <pre id="playbook-src">{{ script }}</pre>
+    <button type="button" class="copy" data-copy="playbook-src">Copy</button>
+  </div>
+</section>
+{% endif %}
+{% else %}
+<section class="card"><div class="empty">{{ m.icon("terminal") }}<b>No server reports yet</b><p>Once a server sends its first report, its remediation playbook appears here.</p></div></section>
+{% endif %}
+{% endblock %}

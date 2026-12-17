@@ -252,3 +252,9 @@ docs/ServerShield-pitch-draft.pptx   draft slides with speaker notes
 Built in 48 hours for **Rack It Up 2026** (theme: Developer Tools & Infra).
 Fonts: Inter and JetBrains Mono, under the SIL Open Font License (licences in
 `server/static/fonts/`).
+
+## License
+
+ServerShield is released under the **[MIT License](LICENSE)**: you may use, copy, change and share it, including
+commercially, as long as the copyright and license notice stay with it. It comes with no warranty. The bundled
+fonts keep their own SIL Open Font License.

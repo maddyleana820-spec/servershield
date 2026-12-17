@@ -287,3 +287,19 @@ def test_ports_the_host_blocks_are_not_reported_as_filtered(monkeypatch):
     result = outside.scan("127.0.0.1", allow_private=True)
     assert 25 not in probed and result["skipped_ports"] == [25]
     assert all(row["port"] != 25 for row in result["ports"])
+
+
+def test_proxy_hops_picks_the_real_visitor_ip(make_app):
+    # Two proxies in front: the browser's IP is the second-to-last entry in X-Forwarded-For.
+    headers = {"X-Forwarded-For": "198.51.100.7, 203.0.113.250", "X-Forwarded-Proto": "https"}
+    for hops, expected in (("1", "203.0.113.250"), ("2", "198.51.100.7")):
+        module = make_app(password=None, TRUST_PROXY="1", PROXY_HOPS=hops)
+        seen = {}
+
+        @module.app.get(f"/_ip_probe_{hops}")
+        def probe():
+            from flask import request
+            seen["ip"] = request.remote_addr
+            return "ok"
+        module.app.test_client().get(f"/_ip_probe_{hops}", headers=headers)
+        assert seen["ip"] == expected

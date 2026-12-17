@@ -172,7 +172,7 @@ other sites.
 ## Deploy
 
 **Fastest: Render.** The repository has a [`render.yaml`](render.yaml) Blueprint: on Render, **New → Blueprint**,
-pick the repository, **Apply**. Free HTTPS, the live demo on, and a generated setup code that protects the admin
+**Connect** the repository, **Deploy Blueprint**. Free HTTPS, the live demo on, and a generated setup code that protects the admin
 account. Step by step: **[DEPLOY.md](DEPLOY.md#host-it-on-render-about-15-minutes-no-server-needed)**.
 
 **Your own server:** step by step in **[DEPLOY.md](DEPLOY.md)**. On a fresh Ubuntu server, one command sets up
@@ -193,6 +193,7 @@ There's also a [`Dockerfile`](Dockerfile). For a convincing demo server, see
 | `PUBLIC_DEMO=1` | adds the read-only live demo (`/demo`) with sample servers, for judges and visitors |
 | `SETUP_CODE` | on a public site: the first (admin) account must enter it at `/signup` |
 | `SERVERSHIELD_VAULT_KEY` | encrypts stored secrets (AI key, SMTP password); without it they're stored as plain text |
+| `PROXY_HOPS` | with `TRUST_PROXY=1`: how many proxies sit in front (default 1); see DEPLOY.md, "Check it" |
 | `OUTSIDE_SKIP_PORTS` | ports your host blocks outgoing (Render: `25,465,587`); the outside check reports them as "not checked" instead of "filtered" |
 
 ## How ServerShield compares

@@ -30,7 +30,8 @@ The repository must contain `render.yaml` at its root (it's in this folder). Pub
 ### 2. Create the service from the Blueprint
 
 1. Sign in at **dashboard.render.com** with GitHub.
-2. **New → Blueprint**, pick your repository, and click **Apply**.
+2. Click **New → Blueprint**, then **Connect** next to your repository (allow Render to see it if GitHub asks).
+   Give the Blueprint a name, keep the branch `main`, review the list of resources, and click **Deploy Blueprint**.
 3. Render reads `render.yaml`, creates the web service `servershield`, installs the app and starts it.
    The first build takes 2-3 minutes. Watch **Logs** until you see `Booting worker` and a `GET /health ... 200`.
 
@@ -49,7 +50,8 @@ It sets these for you (service → **Environment**):
 ### 3. Create your admin account
 
 1. Open your address (Render shows it at the top of the service, e.g. `https://servershield.onrender.com`).
-2. In Render: service → **Environment** → `SETUP_CODE` → **reveal** → copy it.
+2. In Render: service → **Environment** → `SETUP_CODE` → show its value and copy it. (If you can't see it,
+   click **Edit**, replace it with a long phrase of your own, and save: the service restarts with your code.)
 3. Open `/signup` on your site, paste the setup code, and create your account. It's the admin.
 4. On the free plan, do this again after each restart (the account is gone with the data).
 
@@ -58,6 +60,10 @@ It sets these for you (service → **Environment**):
 - `https://YOUR-SITE/health` shows `{"status":"ok"}`.
 - `https://YOUR-SITE/demo` in a **private/incognito window** opens the sample dashboard.
 - Sign in, **Add a server**: the install commands show your `https://` address.
+- **Check the dashboard sees real IP addresses** (the outside check scans the address a report comes from):
+  open `https://YOUR-SITE/account/audit.json` and compare the `ip` of your sign-in with your own public IP
+  (search "what is my IP"). If they differ, Render has more than one proxy in front: add the environment variable
+  `PROXY_HOPS` = `2`, save, and check again.
 
 ### 5. Connect a server
 

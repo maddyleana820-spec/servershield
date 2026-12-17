@@ -124,7 +124,11 @@ SIGN_IN_HOURS = 12
 if os.environ.get("DASHBOARD_PASSWORD"):
     app.logger.warning("DASHBOARD_PASSWORD is no longer used: ServerShield now has accounts. Open /signup to create yours.")
 if BEHIND_PROXY:
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    # PROXY_HOPS: how many proxies add themselves to X-Forwarded-For in front of the app (1 for most platforms).
+    # If the visitor IP the dashboard records is a proxy's, not yours, raise it (see DEPLOY.md, "Check it").
+    _hops = os.environ.get("PROXY_HOPS", "1")
+    PROXY_HOPS = int(_hops) if _hops.isascii() and _hops.isdecimal() and 1 <= int(_hops) <= 5 else 1
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=PROXY_HOPS, x_proto=1, x_host=1)
 
 def _asset_version():
     static_dir = os.path.join(HERE, "static")

@@ -14,6 +14,9 @@
   plan), so the outside check would have reported a server's mail port as firewalled whatever its real state.
   `OUTSIDE_SKIP_PORTS` (set in `render.yaml`) leaves those out, and the report says they weren't checked. The
   guide also notes that email alerts on Render's free plan need a provider's port 2525.
+- **Agent 0.5.2: runs without root.** Listing a root-only folder (`/etc/sudoers.d`, `/var/spool/cron/crontabs`)
+  crashed that part of the report when the agent wasn't root. It now skips what it can't read. Found by GitHub's
+  test run, which runs as a normal user; the whole suite now also passes as a non-root user.
 - The database folder is created automatically (e.g. a fresh disk). The start-up log says whether the admin
   account still needs creating and whether a setup code is required.
 - Tested by running the exact Render build and start commands with Render's proxy headers: HTTPS-only cookies,

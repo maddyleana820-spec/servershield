@@ -49,7 +49,7 @@ TIMERS = ["apt-daily-upgrade.timer", "apt-daily.timer", "dpkg-db-backup.timer", 
 
 def base_facts(**overrides):
     facts = {
-        "agent_version": "0.5.1", "hostname": "sample", "running_as_root": True,
+        "agent_version": "0.5.2", "hostname": "sample", "running_as_root": True,
         "os": {"id": "ubuntu", "version_id": "24.04", "pretty_name": "Ubuntu 24.04.1 LTS", "kernel": "6.8.0-49-generic"},
         "ssh": {"installed": True, "source": "sshd -T (effective settings)",
                 "effective": {"passwordauthentication": "no", "permitrootlogin": "prohibit-password",

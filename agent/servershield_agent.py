@@ -46,7 +46,7 @@ import urllib.request
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-AGENT_VERSION = "0.5.1"
+AGENT_VERSION = "0.5.2"
 CONFIG_FILE = "/etc/servershield.env"
 
 # cron and systemd start programs with a short PATH; make sure tools in sbin (sshd, ufw) are found.
@@ -618,7 +618,7 @@ def collect_scheduled_jobs():
     paths = ["/etc/crontab", "/etc/anacrontab"]
     for folder in ("/etc/cron.d", "/var/spool/cron/crontabs", "/var/spool/cron"):
         if os.path.isdir(folder):
-            paths += [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if not n.startswith(".")]
+            paths += [os.path.join(folder, n) for n in sorted(list_dir(folder)) if not n.startswith(".")]
     for path in paths:
         if os.path.isfile(path):
             try:
@@ -703,6 +703,15 @@ def collect_system():
     return info
 
 
+def list_dir(folder):
+    """Names in a folder, or [] if it's missing or this user can't read it (e.g. /etc/sudoers.d or
+    /var/spool/cron/crontabs without root): a check that can't look is skipped, it never stops the report."""
+    try:
+        return os.listdir(folder)
+    except OSError:
+        return []
+
+
 def collect_compliance():
     """Kernel security sysctls, critical file permissions and sudo NOPASSWD rules (no contents sent)."""
     modes = {}
@@ -719,7 +728,7 @@ def collect_compliance():
     nopasswd_files = []
     sudo_files = ["/etc/sudoers"]
     if os.path.isdir("/etc/sudoers.d"):
-        sudo_files += [os.path.join("/etc/sudoers.d", n) for n in sorted(os.listdir("/etc/sudoers.d")) if not n.startswith(".")]
+        sudo_files += [os.path.join("/etc/sudoers.d", n) for n in sorted(list_dir("/etc/sudoers.d")) if not n.startswith(".")]
     for path in sudo_files[:50]:
         text = read_text(path) or ""
         if any(re.search(r"\bNOPASSWD\s*:", l) for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")):
@@ -760,7 +769,7 @@ def collect_compliance():
         for sdir in ("/usr/local/bin", "/usr/local/sbin"):
             if not os.path.isdir(sdir):
                 continue
-            for name in sorted(os.listdir(sdir))[:100]:
+            for name in sorted(list_dir(sdir))[:100]:
                 checked_bin += 1
                 if checked_bin > 200:
                     break
@@ -794,7 +803,7 @@ def collect_proxy():
             cfg_files.append(candidate)
     for folder in ("/etc/nginx/sites-enabled", "/etc/nginx/conf.d"):
         if os.path.isdir(folder):
-            for name in sorted(os.listdir(folder))[:25]:
+            for name in sorted(list_dir(folder))[:25]:
                 p = os.path.join(folder, name)
                 if os.path.isfile(p):
                     cfg_files.append(p)
@@ -825,7 +834,7 @@ def collect_backups():
     for folder in ("/etc/cron.d", "/etc/cron.daily", "/var/spool/cron/crontabs"):
         if not os.path.isdir(folder):
             continue
-        for name in sorted(os.listdir(folder))[:40]:
+        for name in sorted(list_dir(folder))[:40]:
             if any(k in name.lower() for k in ("backup", "restic", "borg", "duplicity", "snapshot")):
                 jobs.append(os.path.join(folder, name))
     latest_age_hours = None
@@ -835,7 +844,7 @@ def collect_backups():
         if not os.path.isdir(bdir):
             continue
         try:
-            for fn in os.listdir(bdir)[:60]:
+            for fn in list_dir(bdir)[:60]:
                 fp = os.path.join(bdir, fn)
                 if os.path.isfile(fp):
                     age_h = max(0.0, (now_ts - os.stat(fp).st_mtime) / 3600.0)
@@ -981,7 +990,7 @@ def collect_processes():
     checked = 0
     bad_prefixes = ("/tmp/", "/dev/shm/", "/var/tmp/", "/run/shm/")
     sys_prefixes = ("/usr/", "/bin/", "/sbin/", "/lib/", "/lib64/")
-    for entry in sorted(os.listdir("/proc"))[:400]:
+    for entry in sorted(list_dir("/proc"))[:400]:
         if not entry.isdigit():
             continue
         checked += 1

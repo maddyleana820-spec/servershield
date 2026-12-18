@@ -1,5 +1,26 @@
 # Changelog
 
+## v8.4 (18 Dec 2026): proof for judges
+
+- **CI shows its work:** three GitHub Actions jobs. `quality` runs ruff (lint) and bandit (security scan: 0 high,
+  0 medium); `tests` runs all 300 tests with coverage (83%) and prints the coverage table on the run's Summary page;
+  `end-to-end` runs the real agent against the real dashboard (`tests/e2e/run_e2e.py`, 20 steps: install and
+  checksum, grade, outside scan catching a leaked `.env`, CI gate, SARIF, fix script dry run, public demo).
+- **Accessibility:** an axe-core WCAG 2.1 AA audit of 13 pages found low-contrast sidebar and warning text, a link
+  told apart only by colour, and three dropdowns without a label. All fixed: 0 violations on all 13 pages.
+  `tools/screenshots_a11y.js` reruns the audit and retakes the screenshots.
+- **New docs:** `docs/CHECKS.md` (all 103 checks, generated from the code, with severity, what can go wrong and
+  MITRE ATT&CK technique), `docs/TESTING.md` (every test file, coverage, the end-to-end steps, accessibility and
+  speed), `docs/BUSINESS.md` (users, model, running costs from Render's price list). The README now opens with a
+  "For judges" table linking each claim to its evidence. The old "81 checks" count was wrong: it is 103.
+- **Fresh screenshots** of 13 pages at 2x, as WebP (about 3 MB in all).
+- **`tools/benchmark.py`** measures report grading (2.4 ms median), the report page (4.1 ms) and the simulation
+  (1,000 campaigns in 0.19 s).
+- **Agent 0.5.3:** on servers without the `ip` command, the agent now reads its addresses from `/proc`, so the
+  network part of the report no longer fails there. 1 new test (300 in all).
+- Small clean-ups found by ruff (unused variables and imports) and bandit (each reviewed line now carries a
+  `# nosec` reason).
+
 ## v8.3 (17 Dec 2026): ready to host
 
 - **One-click hosting on Render:** `render.yaml` (Blueprint) with free HTTPS, the live demo on, real visitor IPs and

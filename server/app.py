@@ -1,5 +1,5 @@
 """
-ServerShield dashboard v8.3 (Flask + SQLite)
+ServerShield dashboard v8.4 (Flask + SQLite)
 
 Run locally:   python app.py            (then open http://127.0.0.1:5000)
 Production:    gunicorn app:app --bind 0.0.0.0:$PORT
@@ -1034,7 +1034,7 @@ def ensure_public_demo(conn, force=False):
             user_id = user["id"]
             for (server_id,) in conn.execute("SELECT id FROM servers WHERE owner_id = ?", (user_id,)).fetchall():
                 for table in ("reports", "scans", "domain_audits"):
-                    conn.execute(f"DELETE FROM {table} WHERE server_id = ?", (server_id,))
+                    conn.execute(f"DELETE FROM {table} WHERE server_id = ?", (server_id,))  # nosec B608: table names come from the fixed tuple above; values are bound
                 _fix_cache.pop(server_id, None)
             conn.execute("DELETE FROM servers WHERE owner_id = ?", (user_id,))
             conn.execute("DELETE FROM simulations WHERE owner_id = ?", (user_id,))
@@ -1431,17 +1431,17 @@ def impact_stats(owner_id):
     (see fix_history for the outside check's part)."""
     conn = db()
     mine = "server_id IN (SELECT id FROM servers WHERE owner_id = ?)"
-    key = (tuple(conn.execute(f"SELECT COUNT(*), MAX(id) FROM reports WHERE {mine}", (owner_id,)).fetchone())
-           + tuple(conn.execute(f"SELECT COUNT(*), MAX(finished_at) FROM scans WHERE {mine}", (owner_id,)).fetchone())
+    key = (tuple(conn.execute(f"SELECT COUNT(*), MAX(id) FROM reports WHERE {mine}", (owner_id,)).fetchone())  # nosec B608: {mine} is a constant clause; values are bound
+           + tuple(conn.execute(f"SELECT COUNT(*), MAX(finished_at) FROM scans WHERE {mine}", (owner_id,)).fetchone())  # nosec B608: {mine} is a constant clause; values are bound
            + (int(time.time() // 600),))             # time windows move too: recount at least every 10 minutes
     cached = _impact_cache.get(owner_id)
     if cached and cached[0] == key:
         return cached[1]
     checked = fixed = attacks = 0
     times = []
-    latest_rows = conn.execute(f"""
-        SELECT server_id, facts_json, received_at FROM reports
-        WHERE id IN (SELECT MAX(id) FROM reports WHERE {mine} GROUP BY server_id)""", (owner_id,)).fetchall()
+    latest_sql = ("SELECT server_id, facts_json, received_at FROM reports "
+                  "WHERE id IN (SELECT MAX(id) FROM reports WHERE " + mine + " GROUP BY server_id)")  # nosec B608: constant
+    latest_rows = conn.execute(latest_sql, (owner_id,)).fetchall()
     for server_id, facts_json, received_at in latest_rows:
         checked += 1
         lasting = lasting_fixes(conn, server_id)
@@ -1449,7 +1449,7 @@ def impact_stats(owner_id):
         times += [x["seconds"] for x in lasting if x["seconds"] is not None]
         if (seconds_since(received_at) or 0) <= 24 * 3600:
             attacks += rules.get(json.loads(facts_json), "ssh_activity", "failed_attempts", default=0) or 0
-    scans = conn.execute(f"SELECT COUNT(*) FROM scans WHERE status = 'done' AND {mine}", (owner_id,)).fetchone()[0]
+    scans = conn.execute(f"SELECT COUNT(*) FROM scans WHERE status = 'done' AND {mine}", (owner_id,)).fetchone()[0]  # nosec B608: {mine} is a constant clause; values are bound
     value = {"servers": checked, "fixed": fixed, "attacks": attacks, "scans": scans,
              "median_fix": statistics.median(times) if times else None} if checked else None
     _impact_cache[owner_id] = (key, value)

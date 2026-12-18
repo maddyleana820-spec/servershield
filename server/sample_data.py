@@ -23,7 +23,7 @@ def ago(**delta):
 
 
 def port(number, process, user="root", reach="all", proto="tcp"):
-    return {"proto": proto, "host": "0.0.0.0" if reach == "all" else "127.0.0.1", "port": number,
+    return {"proto": proto, "host": "0.0.0.0" if reach == "all" else "127.0.0.1", "port": number,  # nosec B104: sample data, not binding
             "reach": reach, "processes": [process], "user": user}
 
 
@@ -49,7 +49,7 @@ TIMERS = ["apt-daily-upgrade.timer", "apt-daily.timer", "dpkg-db-backup.timer", 
 
 def base_facts(**overrides):
     facts = {
-        "agent_version": "0.5.2", "hostname": "sample", "running_as_root": True,
+        "agent_version": "0.5.3", "hostname": "sample", "running_as_root": True,
         "os": {"id": "ubuntu", "version_id": "24.04", "pretty_name": "Ubuntu 24.04.1 LTS", "kernel": "6.8.0-49-generic"},
         "ssh": {"installed": True, "source": "sshd -T (effective settings)",
                 "effective": {"passwordauthentication": "no", "permitrootlogin": "prohibit-password",
@@ -95,7 +95,7 @@ def add_server(conn, name, reports, outside=None, share=False, domain=None, tags
                                (server_id, ip, ago(minutes=12), ago(minutes=11), json.dumps(outside))).lastrowid
     baseline = rules.watched(reports[0][0]) if reports else {}     # what the first report saw is "normal"
     conn.execute("UPDATE servers SET baseline_json = ? WHERE id = ?", (json.dumps(baseline), server_id))
-    for i, (facts, hours) in enumerate(reports):
+    for facts, hours in reports:
         findings = rules.evaluate(facts, outside, baseline)  # each report saw the same outside check
         score, grade = rules.score(findings)
         received = ago(hours=hours)
@@ -182,7 +182,7 @@ def seed(conn, owner_id=None):
                           "rules": [{"to": "22/tcp", "action": "ALLOW"}, {"to": "80/tcp", "action": "ALLOW"}]}},
         docker={"installed": True, "tcp_api": [],
                 "unlimited_containers": ["demo-redis"],
-                "published": [{"container": "demo-redis", "host_ip": "0.0.0.0", "host_port": 6379,
+                "published": [{"container": "demo-redis", "host_ip": "0.0.0.0", "host_port": 6379,  # nosec B104: sample data, not binding
                                "target": "6379/tcp", "reach": "all"}]},
         systemd={"exposed": [{"unit": "nginx.service", "exposure": 7.4, "level": "EXPOSED"}], "total_checked": 24},
         protection={"fail2ban": False, "crowdsec": False},

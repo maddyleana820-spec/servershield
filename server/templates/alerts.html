@@ -30,12 +30,12 @@
               <input type="hidden" name="server_id" value="{{ s.id }}">
               <input name="webhook" type="url" placeholder="https://hooks.slack.com/..." autocomplete="off" aria-describedby="wh-help-{{ s.id }}">
               <small id="wh-help-{{ s.id }}" class="muted">Telegram: https://api.telegram.org/bot&lt;TOKEN&gt;/sendMessage?chat_id=&lt;CHAT_ID&gt; (get the chat ID by messaging your bot, then opening https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates).</small>
-              <select name="alert_format">
+              <select name="alert_format" aria-label="Message format for {{ s.name }}">
                 {% for k, label in [("auto", "Auto"), ("slack", "Slack"), ("discord", "Discord"), ("teams", "Teams"), ("telegram", "Telegram"), ("webhook", "HTTPS JSON")] %}
                 <option value="{{ k }}"{% if s.alert_format == k %} selected{% endif %}>{{ label }}</option>
                 {% endfor %}
               </select>
-              <select name="alert_routing">
+              <select name="alert_routing" aria-label="Which alerts go to {{ s.name }}'s channel">
                 <option value="all"{% if s.alert_routing == "all" %} selected{% endif %}>All regressions</option>
                 <option value="critical_only"{% if s.alert_routing == "critical_only" %} selected{% endif %}>Dangers only</option>
               </select>

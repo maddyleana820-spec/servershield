@@ -1,0 +1,7 @@
+# Lint for real bugs: syntax errors (E9), pyflakes (F: undefined names, unused imports and variables) and
+# bugbear (B: likely bugs). zip(strict=) is left out because the agent also runs on Python 3.8 servers.
+target-version = "py38"
+
+[lint]
+select = ["E9", "F", "B"]
+ignore = ["B905"]

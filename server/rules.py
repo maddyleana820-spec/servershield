@@ -272,7 +272,7 @@ def clean_facts(facts):
             if number is None:
                 continue
             published.append({**p, "host_port": number, "container": _text(p.get("container"), 100) or "unnamed",
-                              "host_ip": _text(p.get("host_ip"), 60) or "0.0.0.0",
+                              "host_ip": _text(p.get("host_ip"), 60) or "0.0.0.0",  # nosec B104: a default label for reports, not binding
                               "target": _text(p.get("target"), 20) or "", "reach": _text(p.get("reach"), 20) or "unknown"})
         rootless = docker.get("rootless")
         out["docker"] = {**docker, "installed": docker.get("installed") is True, "published": published,

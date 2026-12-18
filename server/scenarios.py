@@ -10,7 +10,7 @@ KEY = "SHA256:Lk3nW8m0yQ0pXv2a7cRr1eT9uJ5bF6hD4sGqZ1oY2iA"   # a made-up fingerp
 
 
 def listening(port, process, user="root", reach="all"):
-    return {"proto": "tcp", "host": "0.0.0.0" if reach == "all" else "127.0.0.1", "port": port, "reach": reach,
+    return {"proto": "tcp", "host": "0.0.0.0" if reach == "all" else "127.0.0.1", "port": port, "reach": reach,  # nosec B104: simulated server data, not binding
             "processes": [process], "user": user}
 
 
@@ -107,7 +107,7 @@ def redis_open(f, o):
 
 def docker_redis(f, o):
     f["docker"] = {"installed": True, "tcp_api": [], "published": [
-        {"container": "cache", "host_ip": "0.0.0.0", "host_port": 6379, "target": "6379/tcp", "reach": "all"}]}
+        {"container": "cache", "host_ip": "0.0.0.0", "host_port": 6379, "target": "6379/tcp", "reach": "all"}]}  # nosec B104: simulated server data, not binding
     add_listener(f, 6379, "docker-proxy")
     open_port(o, 6379)
     o["redis"] = {"port": 6379, "auth": "none"}

@@ -5,7 +5,8 @@ on:
   pull_request:
 
 jobs:
-  test:
+  quality:
+    name: Lint + security scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -13,6 +14,51 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: pip install -r server/requirements.txt pytest pyyaml
+        run: pip install ruff bandit
+      - name: Lint (ruff, rules in ruff.toml)
+        run: ruff check .
+      - name: Security scan (bandit, fails on medium or high)
+        run: |
+          bandit -r server agent -ll
+          {
+            echo "## Security scan (bandit)"
+            echo '```'
+            bandit -r server agent -ll 2>&1 | sed -n '/Run metrics/,$p'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    name: Unit tests + coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r server/requirements.txt pytest pytest-cov pyyaml
       - name: Run the tests
-        run: pytest
+        run: pytest --cov=server --cov=agent --cov-report=term --cov-report=markdown:coverage.md -q
+      - name: Coverage summary
+        if: always()
+        run: |
+          {
+            echo "## Unit tests"
+            echo "Every test file and what it covers: [docs/TESTING.md](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/TESTING.md)"
+            echo
+            echo "## Coverage"
+            cat coverage.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  end-to-end:
+    name: End-to-end (real agent on this runner)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r server/requirements.txt requests
+      - name: Dashboard + agent + outside check + Lab + gate
+        run: python tests/e2e/run_e2e.py

@@ -7,7 +7,23 @@ ServerShield checks a Linux server **from the inside and from the internet**, gr
 it), **simulates what attackers would do** with the problems it finds, and gives you **the exact
 commands to fix them**. It's built for students and small teams running their first VPS.
 
-![ServerShield home page](docs/screenshots/landing.png)
+![ServerShield home page](docs/screenshots/landing.webp)
+
+## For judges: what's proven, and where
+
+**Live site:** [maddy820.pythonanywhere.com](https://maddy820.pythonanywhere.com) (click **Explore the live demo**:
+read-only sample servers, no sign-up).
+
+| Claim | Evidence | Where to check |
+|---|---|---|
+| It works end to end | The real agent and the real dashboard, run together on every push: 20 of 20 steps pass (agent install and checksum, grade, outside scan catching a leaked `.env`, CI gate, SARIF, fix script dry run, public demo) | [Actions](https://github.com/maddyleana820-spec/servershield/actions) → latest run → **Summary**; [`tests/e2e/run_e2e.py`](tests/e2e/run_e2e.py) |
+| It's tested | **300 tests**, **83% line coverage**, listed file by file | [docs/TESTING.md](docs/TESTING.md); coverage table in every CI run |
+| The code is clean and safe | `ruff`: 0 errors. `bandit` security scan: **0 high, 0 medium**; every reviewed low-risk line carries a `# nosec` reason | `quality` job in [Actions](https://github.com/maddyleana820-spec/servershield/actions) |
+| It's secure by design | Strict Content-Security-Policy (no inline scripts, nothing from other sites), CSRF origin checks, rate limits, scrypt passwords, passkeys and TOTP, every agent field validated and size-capped (`clean_facts` in [`server/rules.py`](server/rules.py)), outside scans refuse private addresses | [docs/TESTING.md](docs/TESTING.md) (security tests); [Safety model](#safety-model) |
+| It's accessible | **0 WCAG 2.1 AA violations on 13 pages** (axe-core 4.14.1) | [`docs/screenshots/a11y.json`](docs/screenshots/a11y.json); rerun with [`tools/screenshots_a11y.js`](tools/screenshots_a11y.js) |
+| It's fast | Agent report graded in **2.4 ms** (median); report page in **4.1 ms**; 1,000 simulated attack campaigns in **0.19 s**; home page 10 requests, about 298 KB | [docs/TESTING.md#speed](docs/TESTING.md#speed); rerun with `python tools/benchmark.py` |
+| Every check maps to a real problem | **103 checks** in 9 categories, each with severity, what can go wrong and its MITRE ATT&CK technique | [docs/CHECKS.md](docs/CHECKS.md) (generated from the code) |
+| It can be run cheaply | $0 on Render Free for the demo; **$7.25/month** on Render Starter with a disk; no paid APIs | [docs/BUSINESS.md](docs/BUSINESS.md) |
 
 ## Why it exists
 
@@ -17,7 +33,7 @@ publishes ports through its own rules, so `ufw deny 6379` can say *blocked* whil
 can still reach Redis. Only a check **from outside** shows the truth. ServerShield does both, then
 shows what an attacker would actually do with what it found.
 
-![A report: the grade, each problem explained, and what the internet can see](docs/screenshots/report.png)
+![A report: the grade, each problem explained, and what the internet can see](docs/screenshots/report.webp)
 
 ## Live demo for visitors and judges
 
@@ -42,7 +58,7 @@ Learn pages work in the demo too.
 - **A grade from A to F** for each server, with the most dangerous problem first.
 - **Every problem explained** in three parts: *What it is*, *What can go wrong* and *What we found on
   this server*, then a **Fix** block with only the commands to run (one Copy button, no commentary).
-  The [Learn pages](server/catalog.py) explain all 81 checks the same way, for anyone, with the fix.
+  The [Learn pages](server/catalog.py) ([full table](docs/CHECKS.md)) explain all 103 checks the same way, for anyone, with the fix.
 - **CVE matching that knows your distribution:** the agent reports the exact versions of 31 security-sensitive packages. They are compared the way `dpkg` compares versions, against each distribution's own fixed version (Ubuntu 22.04/24.04, Debian 12, from OSV.dev's data), so a patched Ubuntu package isn't flagged just because its main version number is old. On other releases a match is marked "check first". **Sync** asks **OSV.dev** (by source package and release), **CISA KEV** and **FIRST EPSS**; EPSS is shown only when it was really fetched. Priority tiers `P1 - Critical` to `P3 - Standard`.
 - **Interactive What-If Simulator & Export Suite:** Simulate remediation score impact non-destructively right on any server report, map findings to **MITRE ATT&CK** and **CIS / SOC 2 / PCI-DSS v4**, and export **JSON**, **SARIF 2.1.0** (`/servers/<id>/report.sarif`), **Markdown Triage Brief** (`/servers/<id>/brief.md`), **Prometheus `/metrics`**, or **Fleet Summary JSON** (`/api/v1/fleet/summary`).
 - **Hardened Accounts & Vault:** Passwordless **WebAuthn Passkeys** (NIST P-256), TOTP 2FA, SQLite-backed rate limits, optional at-rest secret sealing (set `SERVERSHIELD_VAULT_KEY`, or secrets are stored as plain text).
@@ -89,7 +105,7 @@ A report that is missing a core part (SSH settings, open ports, firewall or acco
 can't score better than C, and the CI gate fails it, so missing data never looks like a safe server. An agent
 that didn't run as root loses points for the checks it skipped.
 
-![The Simulation Lab report for a student's Flask project](docs/screenshots/simulation.png)
+![The Simulation Lab report for a student's Flask project](docs/screenshots/simulation.webp)
 
 ## How the attack simulation works
 
@@ -165,9 +181,25 @@ CSS and one small script ([`server/static/fx.js`](server/static/fx.js)), and it 
 reduced motion. Every page keeps a strict Content-Security-Policy: no inline scripts or styles, nothing loaded from
 other sites.
 
-![Servers: KPI tiles and every server at a glance](docs/screenshots/servers.png)
+![Servers: KPI tiles and every server at a glance](docs/screenshots/servers.webp)
 
-![The assistant answering a question about a server's report](docs/screenshots/assistant.png)
+![The assistant answering a question about a server's report](docs/screenshots/assistant.webp)
+
+<details>
+<summary><b>More screenshots</b> (all taken from the read-only demo at 2x)</summary>
+
+| | |
+|---|---|
+| ![CVE matching with OSV, CISA KEV and EPSS](docs/screenshots/cves.webp) | ![Compliance mapping to CIS, SOC 2 and PCI-DSS](docs/screenshots/compliance.webp) |
+| CVEs, matched to each distribution's fixed version | Compliance: CIS, SOC 2 and PCI-DSS v4 |
+| ![Fix scripts with dry run and rollback](docs/screenshots/playbooks.webp) | ![Attack surface: what the internet sees](docs/screenshots/surface.webp) |
+| Fix scripts with `--dry-run` and `--rollback` | Attack surface: what the internet can see |
+| ![Alert channels](docs/screenshots/alerts.webp) | ![CI gates and API keys](docs/screenshots/gates.webp) |
+| Alerts: Discord, Slack, Telegram, email, webhooks | CI gates and API keys |
+| ![The Simulation Lab](docs/screenshots/lab.webp) | ![Learn pages](docs/screenshots/learn.webp) |
+| The Simulation Lab | Learn: all 103 checks explained |
+
+</details>
 
 ## Deploy
 
@@ -210,22 +242,13 @@ There's also a [`Dockerfile`](Dockerfile). For a convincing demo server, see
 ## Tests
 
 ```bash
-pip install pytest && pytest
+pip install -r server/requirements.txt pytest && python -m pytest -q
 ```
 
-The test suite covers:
-
-- the agent's parsers;
-- the rules, including the inside-versus-outside logic;
-- every explanation, scenario switch and the attack simulation;
-- the scanner's safety limits and detectors (one starts a real Flask app in debug mode and makes
-  the scanner find its console);
-- the dashboard's security.
-
-GitHub Actions runs them on every push. Beyond the unit tests, the full pipeline was tested end to
-end: real agent, real dashboard and real outside check, against a deliberately broken server
-(Apache with leaked files, memcached, PHP, Adminer, a Flask debug app). The test fixed it live,
-then planted break-in signs.
+300 tests (agent parsers, rules, outside scanner safety limits and detectors, accounts, the assistant, the
+Simulation Lab, fix scripts, the public demo, security regressions), 83% line coverage, plus an end-to-end run of
+the real agent against the real dashboard. GitHub Actions runs all of it, with ruff and bandit, on every push. Full
+list, coverage, accessibility audit and speed numbers: **[docs/TESTING.md](docs/TESTING.md)**.
 
 ## Project layout
 
@@ -242,7 +265,9 @@ server/charts.py              server-side SVG charts
 server/templates/, static/    pages, styles (style.css, theme.css, home.css), effects (fx.js), fonts
 demo.py                       sample-data demo
 deploy/                       setup script and demo-server guide
-tests/                        pytest suite
+tests/                        pytest suite; tests/e2e/run_e2e.py runs the real agent against the real dashboard
+tools/                        benchmark.py, screenshots_a11y.js (screenshots + accessibility audit), gen_checks_doc.py
+docs/CHECKS.md, TESTING.md, BUSINESS.md   every check; how it's tested; who it's for and what it costs
 docs/PITCH.md                 pitch, demo script and judges' Q&A
 docs/ServerShield-pitch-draft.pptx   draft slides with speaker notes
 ```

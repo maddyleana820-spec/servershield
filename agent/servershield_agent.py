@@ -46,7 +46,7 @@ import urllib.request
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-AGENT_VERSION = "0.5.2"
+AGENT_VERSION = "0.5.3"
 CONFIG_FILE = "/etc/servershield.env"
 
 # cron and systemd start programs with a short PATH; make sure tools in sbin (sshd, ufw) are found.
@@ -89,7 +89,7 @@ def safe(collector):
 
 def classify_host(host):
     """Who can reach a program listening on this address?"""
-    if host in ("", "*", "0.0.0.0", "::"):
+    if host in ("", "*", "0.0.0.0", "::"):  # nosec B104: parsing ss output, not binding
         return "all"            # every network interface, including the internet-facing one
     try:
         ip = ipaddress.ip_address(host)
@@ -509,7 +509,7 @@ def collect_docker():
             name, _, ports = line.partition("\t")
             # "0.0.0.0:6379->6379/tcp, :::6379->6379/tcp" or "[::]:6379->6379/tcp"
             for host_ip, host_port, target in re.findall(r"(\[?[0-9a-fA-F:.]*\]?):(\d+)->(\d+/\w+)", ports):
-                host_ip = host_ip.strip("[]") or "0.0.0.0"
+                host_ip = host_ip.strip("[]") or "0.0.0.0"  # nosec B104: label for Docker's 'all interfaces', not binding
                 info["published"].append({"container": name, "host_ip": host_ip, "host_port": int(host_port),
                                           "target": target, "reach": classify_host(host_ip)})
     code_ids, out_ids, _ = run(["docker", "ps", "-q"])
@@ -974,7 +974,7 @@ def collect_cloud():
     imdsv1 = False
     try:
         req = urllib.request.Request("http://169.254.169.254/latest/meta-data/", method="GET")
-        with urllib.request.urlopen(req, timeout=0.5) as r:
+        with urllib.request.urlopen(req, timeout=0.5) as r:  # nosec B310: fixed http:// cloud-metadata URL, read-only IMDSv1 check
             if r.status == 200:
                 imdsv1 = True
     except (urllib.error.URLError, OSError, TimeoutError, ValueError):
@@ -988,7 +988,7 @@ def collect_processes():
         return {"suspicious": [], "checked": 0}
     suspicious = []
     checked = 0
-    bad_prefixes = ("/tmp/", "/dev/shm/", "/var/tmp/", "/run/shm/")
+    bad_prefixes = ("/tmp/", "/dev/shm/", "/var/tmp/", "/run/shm/")  # nosec B108: paths we look for in running processes, not files we write
     sys_prefixes = ("/usr/", "/bin/", "/sbin/", "/lib/", "/lib64/")
     for entry in sorted(list_dir("/proc"))[:400]:
         if not entry.isdigit():
@@ -1015,13 +1015,39 @@ def collect_processes():
 
 # ---------------------------------------------------------------- report
 
+def network_from_proc():
+    """The server's own addresses from /proc (IPv4: the LOCAL entries in fib_trie; IPv6: if_inet6)."""
+    addresses = []
+    trie = read_text("/proc/net/fib_trie") or ""
+    lines = trie.splitlines()
+    for k, line in enumerate(lines):
+        if "/32 host LOCAL" in line and k > 0:
+            ip = lines[k - 1].strip().split()[-1]
+            if ip not in addresses:
+                addresses.append(ip)
+    for line in (read_text("/proc/net/if_inet6") or "").splitlines():
+        parts = line.split()
+        if len(parts) >= 6 and len(parts[0]) == 32:
+            addresses.append(":".join(parts[0][i:i + 4] for i in range(0, 32, 4)))
+    clean = []
+    for raw in addresses:
+        try:
+            ip = ipaddress.ip_address(raw)
+        except ValueError:
+            continue
+        if not ip.is_loopback and not ip.is_link_local and str(ip) not in clean:
+            clean.append(str(ip))
+    return {"addresses": clean[:20], "has_public": any(ipaddress.ip_address(x).is_global for x in clean),
+            "source": "/proc"}
+
+
 def collect_network():
     """The server's own IP addresses (read with `ip -j addr`). The dashboard compares them with the address the
     report arrived from: a server with no public address of its own sits behind a router (a laptop VM, an office
     machine, or a cloud VM with 1:1 NAT), so the dashboard won't port-scan the router's address on its own."""
     code, out, _ = run(["ip", "-j", "addr", "show"])
     if code != 0 or not out.strip():
-        return None
+        return network_from_proc()        # no `ip` command (minimal images): read the kernel's own tables
     addresses = []
     for iface in json.loads(out):
         if "LOOPBACK" in iface.get("flags", []):

@@ -297,9 +297,30 @@ def test_proxy_hops_picks_the_real_visitor_ip(make_app):
         seen = {}
 
         @module.app.get(f"/_ip_probe_{hops}")
-        def probe():
+        def probe(seen=seen):
             from flask import request
             seen["ip"] = request.remote_addr
             return "ok"
         module.app.test_client().get(f"/_ip_probe_{hops}", headers=headers)
         assert seen["ip"] == expected
+
+
+def test_agent_reads_its_addresses_without_the_ip_command(monkeypatch):
+    trie = """Main:
+  +-- 0.0.0.0/0 3 0 5
+     |-- 10.0.0.5
+        /32 host LOCAL
+     |-- 127.0.0.1
+        /32 host LOCAL
+     |-- 9.9.9.9
+        /32 host LOCAL
+Local:
+     |-- 10.0.0.5
+        /32 host LOCAL
+"""
+    inet6 = "00000000000000000000000000000001 01 80 10 80       lo\nfe800000000000000000000000000001 02 40 20 80     eth0\n"
+    files = {"/proc/net/fib_trie": trie, "/proc/net/if_inet6": inet6}
+    monkeypatch.setattr(agent, "run", lambda *a, **k: (127, "", "ip: not found"))
+    monkeypatch.setattr(agent, "read_text", lambda path, *a, **k: files.get(path))
+    net = agent.collect_network()
+    assert net["addresses"] == ["10.0.0.5", "9.9.9.9"] and net["has_public"] is True

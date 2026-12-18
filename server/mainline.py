@@ -525,8 +525,6 @@ def validate_webhook(url, allow_custom=False):
     host = (parts.hostname or "").lower()
     if not host:
         return False
-    known_hosts = {"discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com", "hooks.slack.com",
-                   TELEGRAM_HOST}
     if host == "hooks.slack.com":
         return parts.path.startswith("/services/")
     if host in {"discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"}:

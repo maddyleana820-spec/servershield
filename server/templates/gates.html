@@ -28,7 +28,7 @@
     <form method="post" class="inline-form mb-14">
       <input type="hidden" name="action" value="create_key">
       <input name="name" placeholder="GitHub Actions Prod" maxlength="60" required>
-      <select name="scope">
+      <select name="scope" aria-label="What the API key may do">
         <option value="gate">CI Gate only</option>
         <option value="read">Read-only API</option>
       </select>

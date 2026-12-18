@@ -17,3 +17,5 @@ venv/
 data/
 *.secret
 *.setup
+.coverage
+coverage.md

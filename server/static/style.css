@@ -45,7 +45,7 @@
   --on-chrome-2: #4b6282;
 
   --danger: #c62828;   --on-danger: #ffffff;
-  --warning: #d97706;  --on-warning: #ffffff;
+  --warning: #b45309;  --on-warning: #ffffff;   /* 5:1 with white text (WCAG AA) */
   --notice: #1e6fd9;   --on-notice: #ffffff;
   --safe: #15803d;     --on-safe: #ffffff;
   --danger-ink: #b42318;
